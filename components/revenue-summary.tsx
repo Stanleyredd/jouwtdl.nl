@@ -11,7 +11,7 @@ export function RevenueSummary({ data, compact = false, yearly = false }: { data
   const { t, language } = useLanguage();
   const money = (amount: string) => formatRevenueMoney(amount, language);
   const progress = Math.min(100, Math.max(0, Number(data.percentage ?? "0")));
-  const percentage = data.percentage === null ? "" : formatRevenuePercentage(data.percentage, language);
+  const percentage = formatRevenuePercentage(data.percentage ?? "0", language);
   return (
     <div className="space-y-4">
       <dl className={compact ? "space-y-2" : "grid grid-cols-2 gap-4 sm:grid-cols-4"}>
@@ -23,7 +23,7 @@ export function RevenueSummary({ data, compact = false, yearly = false }: { data
           <dt className="text-sm text-[color:var(--muted)]">{t(yearly ? "revenue.yearTarget" : "revenue.target")}</dt>
           <dd className="mt-1 break-words font-medium tabular-nums">{data.target ? money(data.target.targetAmount) : t(yearly ? "revenue.noYearTarget" : "revenue.noTarget")}</dd>
         </div>
-        {data.target && (
+        {(data.target || yearly) && (
           <>
             <div>
               <dt className="text-sm text-[color:var(--muted)]">{t("revenue.achieved")}</dt>
@@ -31,7 +31,7 @@ export function RevenueSummary({ data, compact = false, yearly = false }: { data
             </div>
             <div>
               <dt className="text-sm text-[color:var(--muted)]">{t("revenue.remaining")}</dt>
-              <dd className="mt-1 break-words font-medium tabular-nums">{money(data.remaining ?? "0.00")}</dd>
+              <dd className="mt-1 break-words font-medium tabular-nums">{data.remaining === null ? "-" : money(data.remaining)}</dd>
             </div>
           </>
         )}

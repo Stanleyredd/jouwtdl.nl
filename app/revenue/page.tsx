@@ -23,11 +23,12 @@ function RevenueWorkspace() {
   const { t, language } = useLanguage();
   const today = useCurrentRevenueDate();
   const [selectedMonth, setSelectedMonth] = useState("");
+  const [selectedYear, setSelectedYear] = useState(() => Number(today.slice(0, 4)));
   const monthKey = selectedMonth || getMonthKeyForDate(today);
   const [year, month] = monthKey.split("-").map(Number);
   const period = { year, month };
   const { data, error, reload } = useRevenueMonth(period);
-  const yearly = useRevenueYear(year);
+  const yearly = useRevenueYear(selectedYear);
   const [editor, setEditor] = useState<RevenueEntry | "new" | null>(null);
   const [targetEditing, setTargetEditing] = useState<"month" | "year" | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -80,14 +81,33 @@ function RevenueWorkspace() {
           onClick={() => { setSelectedMonth(monthKey); setTargetEditing("month"); setFeedback(null); }}>{t("revenue.editTarget")}</button>}
       </section>
       <section className="app-surface app-panel space-y-4" aria-labelledby="revenue-year-heading">
-        <h2 id="revenue-year-heading" className="font-semibold">{t("revenue.year")} {year}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="revenue-year-heading" className="font-semibold">{t("revenue.year")} {selectedYear}</h2>
+          <div className="flex min-w-0 items-center gap-2">
+            <button type="button" className="app-icon-button" aria-label={t("revenue.previousYear")}
+              disabled={busy || selectedYear <= 1900}
+              onClick={() => { setSelectedYear((current) => current - 1); setFeedback(null); }}>
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <output aria-label={t("revenue.year")} className="app-input min-w-[5rem] text-center text-base tabular-nums sm:text-sm">
+              {selectedYear}
+            </output>
+            <button type="button" className="app-icon-button" aria-label={t("revenue.nextYear")}
+              disabled={busy || selectedYear >= 9998}
+              onClick={() => { setSelectedYear((current) => current + 1); setFeedback(null); }}>
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
         {yearly.data ? <RevenueSummary yearly data={yearly.data} /> :
           <p role={yearly.error ? "alert" : "status"}>{t(yearly.error ? "revenue.loadError" : "common.loading")}</p>}
         {yearly.error && <button type="button" className="app-button-secondary text-sm" onClick={yearly.reload}>{t("common.retry")}</button>}
         {yearly.data && <button type="button" disabled={busy} className="app-button-secondary text-sm"
-          onClick={() => { setSelectedMonth(monthKey); setTargetEditing("year"); setFeedback(null); }}>{t("revenue.editYearTarget")}</button>}
+          onClick={() => { setTargetEditing("year"); setFeedback(null); }}>
+          {t(yearly.data.target ? "revenue.editYearTarget" : "revenue.setYearTarget")}
+        </button>}
         {targetEditing === "year" && yearly.data &&
-          <RevenueTargetForm yearly key={year} period={period} target={yearly.data.target} onSaved={saved} onClose={() => setTargetEditing(null)} />}
+          <RevenueTargetForm yearly key={selectedYear} period={{ year: selectedYear, month: 1 }} target={yearly.data.target} onSaved={saved} onClose={() => setTargetEditing(null)} />}
       </section>
       {feedback && <p role="status" className="text-sm text-[color:var(--muted)]">{t(feedback)}</p>}
       {targetEditing === "month" && data && <RevenueTargetForm key={monthKey} period={period} target={data.target} onSaved={saved} onClose={() => setTargetEditing(null)} />}
