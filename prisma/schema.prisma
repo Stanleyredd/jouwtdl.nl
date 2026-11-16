@@ -22,6 +22,8 @@ model Profile {
   journalEntries         JournalEntry[]
   dreamEntries           DreamEntry[]
   ideaEntries            IdeaEntry[]
+  revenueEntries         RevenueEntry[]
+  monthlyRevenueTargets  MonthlyRevenueTarget[]
   monthlyGoals           MonthlyGoal[]
   weeklyGoals            WeeklyGoal[]
   dailyTasks             DailyTask[]
@@ -137,6 +139,43 @@ model IdeaEntry {
   @@unique([id, userId])
   @@index([userId, createdAt])
   @@map("idea_entries")
+}
+
+enum RevenueCategory {
+  shoes
+  business
+  trading
+  other
+}
+
+model MonthlyRevenueTarget {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  year         Int
+  month        Int
+  targetAmount Decimal  @map("target_amount") @db.Decimal(14, 2)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user         Profile  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, year, month])
+  @@map("monthly_revenue_targets")
+}
+
+model RevenueEntry {
+  id          String          @id @default(uuid()) @db.Uuid
+  userId      String          @map("user_id") @db.Uuid
+  amount      Decimal         @db.Decimal(14, 2)
+  description String
+  category    RevenueCategory @default(other)
+  entryDate   DateTime        @map("entry_date") @db.Date
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user        Profile         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([id, userId])
+  @@index([userId, entryDate])
+  @@map("revenue_entries")
 }
 
 model MonthlyGoal {

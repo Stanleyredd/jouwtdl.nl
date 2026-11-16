@@ -1,0 +1,111 @@
+export const revenueCategories = ["shoes", "business", "trading", "other"] as const;
+export type RevenueCategory = (typeof revenueCategories)[number];
+
+export interface RevenueFields {
+  amount: string;
+  description: string;
+  category: RevenueCategory;
+  entryDate: string;
+}
+
+export interface RevenueEntry extends RevenueFields {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RevenuePeriod {
+  year: number;
+  month: number;
+}
+
+export interface RevenueTarget extends RevenuePeriod {
+  id: string;
+  targetAmount: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RevenueMonth extends RevenuePeriod {
+  entries: RevenueEntry[];
+  target: RevenueTarget | null;
+  total: string;
+  remaining: string | null;
+  percentage: string | null;
+}
+
+export class RevenueValidationError extends Error {}
+
+export function currentRevenueDate(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Amsterdam", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(now);
+}
+
+// Decimal strings are the wire format; never convert amounts to JS floats.
+export function normalizeRevenueAmount(value: unknown, target = false) {
+  if (typeof value !== "string") throw new RevenueValidationError("Invalid amount");
+  const match = /^([+-]?)(\d{1,12})(?:[.,](\d{1,2}))?$/.exec(value.trim());
+  if (!match) throw new RevenueValidationError("Invalid amount");
+  const cents = BigInt(match[2]) * BigInt(100) + BigInt((match[3] ?? "").padEnd(2, "0"));
+  if (target && (match[1] === "-" || cents === BigInt(0))) {
+    throw new RevenueValidationError("Invalid target");
+  }
+  const sign = match[1] === "-" && cents !== BigInt(0) ? "-" : "";
+  return `${sign}${cents / BigInt(100)}.${String(cents % BigInt(100)).padStart(2, "0")}`;
+}
+
+export function parseRevenuePeriod(year: unknown, month: unknown): RevenuePeriod {
+  const y = typeof year === "string" && /^\d{4}$/.test(year) ? Number(year) : year;
+  const m = typeof month === "string" && /^\d{1,2}$/.test(month) ? Number(month) : month;
+  if (typeof y !== "number" || !Number.isInteger(y) || y < 1900 || y > 9998 ||
+      typeof m !== "number" || !Number.isInteger(m) || m < 1 || m > 12) {
+    throw new RevenueValidationError("Invalid period");
+  }
+  return { year: y, month: m };
+}
+
+export function parseRevenueDate(value: unknown) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new RevenueValidationError("Invalid date");
+  }
+  const [year, month, day] = value.split("-").map(Number);
+  parseRevenuePeriod(year, month);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.toISOString().slice(0, 10) !== value) throw new RevenueValidationError("Invalid date");
+  return date;
+}
+
+export function parseRevenueFields(body: unknown, creating: boolean): Partial<RevenueFields> {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new RevenueValidationError("Invalid payload");
+  const candidate = body as Record<string, unknown>;
+  const fields: Partial<RevenueFields> = {};
+  if (creating || "amount" in candidate) fields.amount = normalizeRevenueAmount(candidate.amount);
+  if (creating || "description" in candidate) {
+    if (typeof candidate.description !== "string" || !candidate.description.trim() ||
+        candidate.description.trim().length > 500 || candidate.description.includes("\0")) {
+      throw new RevenueValidationError("Invalid description");
+    }
+    fields.description = candidate.description.trim();
+  }
+  if (creating || "entryDate" in candidate) {
+    fields.entryDate = parseRevenueDate(candidate.entryDate).toISOString().slice(0, 10);
+  }
+  if ("category" in candidate) {
+    if (!revenueCategories.some((option) => option === candidate.category)) {
+      throw new RevenueValidationError("Invalid category");
+    }
+    fields.category = candidate.category as RevenueCategory;
+  }
+  if (!Object.keys(fields).length) throw new RevenueValidationError("Invalid payload");
+  return fields;
+}
+
+export function formatRevenueMoney(value: string, language = "nl", signed = false) {
+  const negative = value.startsWith("-");
+  const [whole, fraction = "00"] = value.replace(/^[+-]/, "").split(".");
+  const locale = language === "nl" ? "nl-NL" : "en-GB";
+  const grouped = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(BigInt(whole));
+  const sign = negative ? "-" : signed ? "+" : "";
+  return `${sign}€ ${grouped}${language === "nl" ? "," : "."}${fraction.padEnd(2, "0")}`;
+}

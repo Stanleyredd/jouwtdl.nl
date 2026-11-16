@@ -5,6 +5,7 @@ import { Activity, BookHeart, CalendarDays } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { ProgressCard } from "@/components/progress-card";
+import { RevenueDashboardCard } from "@/components/revenue-summary";
 import { TaskList } from "@/components/task-list";
 import { WeeklyStateCard } from "@/components/weekly-state-card";
 import { useAppState } from "@/hooks/use-app-state";
@@ -105,6 +106,7 @@ export default function DashboardPage() {
 
       <div className="grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
         <div className="space-y-4">
+          <RevenueDashboardCard />
           <WeeklyStateCard state={review.stateOfWeek} />
 
           <section className="app-surface app-panel">

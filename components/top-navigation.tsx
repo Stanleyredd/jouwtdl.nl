@@ -6,6 +6,7 @@ import {
   BookHeart,
   Brain,
   ChartColumn,
+  Euro,
   FolderKanban,
   Lightbulb,
   MoonStar,
@@ -22,6 +23,7 @@ const navigationItems = [
   { href: "/ideas", labelKey: "nav.ideas", icon: Lightbulb },
   { href: "/planning", labelKey: "nav.planning", icon: FolderKanban },
   { href: "/dashboard", labelKey: "nav.dashboard", icon: ChartColumn },
+  { href: "/revenue", labelKey: "nav.revenue", icon: Euro },
   { href: "/tips", labelKey: "nav.tips", icon: Brain },
 ] as const;
 

@@ -1,0 +1,107 @@
+"use client";
+
+import { useState } from "react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
+import { RevenueEntryForm, RevenueTargetForm } from "@/components/revenue-forms";
+import { RevenueSummary } from "@/components/revenue-summary";
+import { useAuth } from "@/hooks/use-auth";
+import { useLanguage } from "@/hooks/use-language";
+import { useCurrentRevenueDate, useRevenueMonth } from "@/hooks/use-revenue-month";
+import { formatLongDate, formatMonthLabel, getMonthKey, getMonthKeyForDate } from "@/lib/date";
+import { formatRevenueMoney, type RevenueEntry } from "@/lib/revenue";
+
+export default function RevenuePage() {
+  const { user, isReady } = useAuth();
+  const { t } = useLanguage();
+  return isReady && user ? <RevenueWorkspace key={user.id} /> :
+    <PageHeader eyebrow={t("app.name")} title={t("nav.revenue")} description={t("common.loading")} />;
+}
+
+function RevenueWorkspace() {
+  const { t, language } = useLanguage();
+  const today = useCurrentRevenueDate();
+  const [selectedMonth, setSelectedMonth] = useState("");
+  const monthKey = selectedMonth || getMonthKeyForDate(today);
+  const [year, month] = monthKey.split("-").map(Number);
+  const period = { year, month };
+  const { data, error, reload } = useRevenueMonth(period);
+  const [editor, setEditor] = useState<RevenueEntry | "new" | null>(null);
+  const [targetEditing, setTargetEditing] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const busy = editor !== null || targetEditing;
+
+  function shiftMonth(offset: number) {
+    const date = new Date(year, month - 1 + offset, 1);
+    setSelectedMonth(getMonthKey(date.getMonth() + 1, date.getFullYear()));
+    setFeedback(null);
+  }
+  function saved() {
+    setFeedback("common.saved");
+    setEditor(null);
+    setTargetEditing(false);
+    reload();
+  }
+
+  return (
+    <div className="space-y-5">
+      <PageHeader eyebrow={t("app.name")} title={t("nav.revenue")} description={t("revenue.description")}
+        action={<button type="button" className="app-button-primary text-sm" disabled={busy || !data}
+          onClick={() => { setSelectedMonth(monthKey); setEditor("new"); setFeedback(null); }}>
+          <Plus aria-hidden="true" className="h-4 w-4" />{t("revenue.add")}
+        </button>} />
+
+      <section className="app-surface app-panel space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-semibold">{formatMonthLabel(month, year, language)}</h2>
+          <div className="flex min-w-0 items-center gap-2">
+            <button type="button" className="app-icon-button" aria-label={t("revenue.previousMonth")}
+              disabled={busy || monthKey === "1900-01"} onClick={() => shiftMonth(-1)}><ChevronLeft className="h-4 w-4" /></button>
+            <label className="min-w-0">
+              <span className="sr-only">{t("revenue.month")}</span>
+              <input className="app-input min-w-0 text-base sm:text-sm" type="month" value={monthKey} min="1900-01" max="9998-12"
+                disabled={busy} onChange={(event) => {
+                  const value = event.target.value;
+                  if (/^\d{4}-\d{2}$/.test(value) && value >= "1900-01" && value <= "9998-12") {
+                    setSelectedMonth(value); setFeedback(null);
+                  }
+                }} />
+            </label>
+            <button type="button" className="app-icon-button" aria-label={t("revenue.nextMonth")}
+              disabled={busy || monthKey === "9998-12"} onClick={() => shiftMonth(1)}><ChevronRight className="h-4 w-4" /></button>
+          </div>
+        </div>
+        {data ? <RevenueSummary data={data} /> : <p role={error ? "alert" : "status"}>{t(error ? "revenue.loadError" : "common.loading")}</p>}
+        {error && <button type="button" className="app-button-secondary text-sm" onClick={reload}>{t("common.retry")}</button>}
+        {data && <button type="button" disabled={busy} className="app-button-secondary text-sm"
+          onClick={() => { setSelectedMonth(monthKey); setTargetEditing(true); setFeedback(null); }}>{t("revenue.editTarget")}</button>}
+      </section>
+      {feedback && <p role="status" className="text-sm text-[color:var(--muted)]">{t(feedback)}</p>}
+      {targetEditing && data && <RevenueTargetForm key={monthKey} period={period} target={data.target} onSaved={saved} onClose={() => setTargetEditing(false)} />}
+      {editor && <RevenueEntryForm key={editor === "new" ? "new" : editor.id}
+        entry={editor === "new" ? undefined : editor}
+        onClose={() => setEditor(null)}
+        onSaved={(entry) => { setSelectedMonth(getMonthKeyForDate(entry.entryDate)); saved(); }}
+        onDeleted={() => { saved(); setFeedback("revenue.deleted"); }}
+      />}
+      {data && <section className="space-y-3">
+        <h2 className="text-sm font-semibold">{t("revenue.entries")}</h2>
+        {data.entries.length === 0 ? <EmptyState title={t("revenue.empty")} description={t("revenue.emptyHint")} /> :
+          <ul className="space-y-3">
+            {data.entries.map((entry) => <li key={entry.id}>
+              <button type="button" className="app-surface app-panel block w-full space-y-2 text-left enabled:hover:border-[color:var(--border-strong)]"
+                disabled={busy} onClick={() => { setSelectedMonth(monthKey); setEditor(entry); setFeedback(null); }}>
+                <span className="block break-words text-lg font-semibold tabular-nums">{formatRevenueMoney(entry.amount, language, true)}</span>
+                <span className="block text-sm [overflow-wrap:anywhere]">{entry.description}</span>
+                <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[color:var(--muted)]">
+                  <span>{t(`revenue.category.${entry.category}`)}</span>
+                  <time dateTime={entry.entryDate}>{formatLongDate(entry.entryDate, language)}</time>
+                </span>
+              </button>
+            </li>)}
+          </ul>}
+      </section>}
+    </div>
+  );
+}

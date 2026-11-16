@@ -4,7 +4,7 @@
  *
  * Creates two real accounts (User A, User B) through the actual signup +
  * NextAuth credentials login flow, gives each one a daily task, weekly goal,
- * monthly goal, dream, journal entry, and idea, then verifies:
+ * monthly goal, dream, journal entry, idea and revenue, then verifies:
  *
  *   - each user's list endpoints show only their own data;
  *   - unauthenticated requests to protected APIs get 401;
@@ -12,6 +12,7 @@
  *     (daily task, weekly goal, monthly goal, dream, journal finalize);
  *   - User B cannot link a new daily task to User A's weekly/monthly goal.
  *   - both users can manage their own ideas, but not each other's by ID.
+ *   - revenue targets and entries are isolated, with exact monthly sums.
  *
  * Run against a disposable local app + database only -- never point
  * BASE_URL at a production deployment. See prisma/migrations for schema.
@@ -19,6 +20,8 @@
  * Usage:
  *   BASE_URL=http://localhost:3000 node scripts/multi-user-isolation-test.mjs
  */
+
+import { checkRevenue } from "./revenue-isolation-cases.mjs";
 
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:3000";
 const RUN_ID = Date.now();
@@ -312,6 +315,7 @@ async function main() {
   const bSession = await requestB("/api/auth/session");
   ok(Boolean(bSession.body?.user?.id), "User B has a server-side profile ID for spoofing tests");
   await checkIdeas(requestA, requestB, bSession.body?.user?.id);
+  await checkRevenue({ requestA, requestB, anonymous: client(new Map()), userIdB: bSession.body?.user?.id, ok });
 
   console.log(`\n== 3. Unauthenticated access ==`);
   const noAuthDailyTasks = await fetch(`${BASE_URL}/api/daily-tasks`);
