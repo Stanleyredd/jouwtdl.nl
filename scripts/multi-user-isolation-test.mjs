@@ -22,6 +22,7 @@
  */
 
 import { checkRevenue } from "./revenue-isolation-cases.mjs";
+import { checkRevenueYear } from "./revenue-year-isolation-cases.mjs";
 
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:3000";
 const RUN_ID = Date.now();
@@ -316,6 +317,7 @@ async function main() {
   ok(Boolean(bSession.body?.user?.id), "User B has a server-side profile ID for spoofing tests");
   await checkIdeas(requestA, requestB, bSession.body?.user?.id);
   await checkRevenue({ requestA, requestB, anonymous: client(new Map()), userIdB: bSession.body?.user?.id, ok });
+  await checkRevenueYear({ requestA, requestB, anonymous: client(new Map()), userIdB: bSession.body?.user?.id, ok });
 
   console.log(`\n== 3. Unauthenticated access ==`);
   const noAuthDailyTasks = await fetch(`${BASE_URL}/api/daily-tasks`);

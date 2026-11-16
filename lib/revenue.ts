@@ -34,6 +34,16 @@ export interface RevenueMonth extends RevenuePeriod {
   percentage: string | null;
 }
 
+export type YearlyRevenueTarget = Omit<RevenueTarget, "month">;
+
+export interface RevenueYear {
+  year: number;
+  target: YearlyRevenueTarget | null;
+  total: string;
+  remaining: string | null;
+  percentage: string | null;
+}
+
 export class RevenueValidationError extends Error {}
 
 export function currentRevenueDate(now = new Date()) {
@@ -63,6 +73,14 @@ export function parseRevenuePeriod(year: unknown, month: unknown): RevenuePeriod
     throw new RevenueValidationError("Invalid period");
   }
   return { year: y, month: m };
+}
+
+export function parseRevenueYear(value: unknown) {
+  return parseRevenuePeriod(value, 1).year;
+}
+
+export function formatRevenuePercentage(value: string, language = "nl") {
+  return `${language === "nl" ? value.replace(".", ",") : value}%`;
 }
 
 export function parseRevenueDate(value: unknown) {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   currentRevenueDate, formatRevenueMoney, normalizeRevenueAmount,
-  parseRevenueDate, parseRevenueFields, parseRevenuePeriod,
+  parseRevenueDate, parseRevenueFields, parseRevenuePeriod, parseRevenueYear, formatRevenuePercentage,
 } from "../lib/revenue.ts";
 
 test("money accepts euro strings and preserves cents without floats", () => {
@@ -54,4 +54,15 @@ test("payload uses an allowlist and validates partial updates", () => {
   for (const payload of [[], {}, { userId: "other" }, { description: " " }, { category: "unknown" }]) {
     assert.throws(() => parseRevenueFields(payload, false));
   }
+});
+
+test("year selection validates independently of months; percentages keep one decimal", () => {
+  assert.equal(parseRevenueYear("2026"), 2026);
+  assert.equal(parseRevenueYear(2027), 2027);
+  for (const year of [null, "", "2026.5", 2026.5, 1899, 9999, {}, "NaN"]) {
+    assert.throws(() => parseRevenueYear(year));
+  }
+  assert.equal(formatRevenuePercentage("73.8", "nl"), "73,8%");
+  assert.equal(formatRevenuePercentage("109.2", "en"), "109.2%");
+  assert.equal(formatRevenuePercentage("62", "nl"), "62%");
 });

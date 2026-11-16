@@ -1,10 +1,10 @@
 import "server-only";
 
-import { Prisma, type RevenueEntry as EntryRow, type MonthlyRevenueTarget as TargetRow } from "@prisma/client";
+import { Prisma, type RevenueEntry as EntryRow, type MonthlyRevenueTarget as TargetRow, type YearlyRevenueTarget as YearTargetRow } from "@prisma/client";
 import { getPrismaClient } from "@/lib/prisma";
 import {
-  normalizeRevenueAmount, parseRevenueDate, parseRevenuePeriod,
-  type RevenueFields, type RevenueMonth, type RevenuePeriod,
+  normalizeRevenueAmount, parseRevenueDate, parseRevenuePeriod, parseRevenueYear,
+  type RevenueFields, type RevenueMonth, type RevenuePeriod, type RevenueYear,
 } from "@/lib/revenue";
 
 function mapEntry(row: EntryRow) {
@@ -20,6 +20,43 @@ function mapTarget(row: TargetRow) {
     id: row.id, year: row.year, month: row.month, targetAmount: row.targetAmount.toFixed(2),
     createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+function mapYearTarget(row: YearTargetRow) {
+  return {
+    id: row.id, year: row.year, targetAmount: row.targetAmount.toFixed(2),
+    createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export async function getRevenueYearForUser(userId: string, value: number): Promise<RevenueYear> {
+  const year = parseRevenueYear(value);
+  const prisma = getPrismaClient();
+  const [aggregate, target] = await prisma.$transaction([
+    prisma.revenueEntry.aggregate({
+      where: { userId, entryDate: {
+        gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)),
+      } },
+      _sum: { amount: true },
+    }),
+    prisma.yearlyRevenueTarget.findUnique({ where: { userId_year: { userId, year } } }),
+  ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  const total = aggregate._sum.amount ?? new Prisma.Decimal(0);
+  return {
+    year, target: target ? mapYearTarget(target) : null, total: total.toFixed(2),
+    remaining: target ? Prisma.Decimal.max(target.targetAmount.minus(total), 0).toFixed(2) : null,
+    percentage: target ? total.div(target.targetAmount).times(100).toFixed(1) : null,
+  };
+}
+
+export async function saveRevenueYearTargetForUser(userId: string, value: number, amount: string) {
+  const year = parseRevenueYear(value);
+  const targetAmount = new Prisma.Decimal(normalizeRevenueAmount(amount, true));
+  return mapYearTarget(await getPrismaClient().yearlyRevenueTarget.upsert({
+    where: { userId_year: { userId, year } },
+    create: { userId, year, targetAmount },
+    update: { targetAmount },
+  }));
 }
 
 export async function getRevenueMonthForUser(userId: string, period: RevenuePeriod): Promise<RevenueMonth> {

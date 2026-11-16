@@ -8,7 +8,7 @@ import { RevenueEntryForm, RevenueTargetForm } from "@/components/revenue-forms"
 import { RevenueSummary } from "@/components/revenue-summary";
 import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/hooks/use-language";
-import { useCurrentRevenueDate, useRevenueMonth } from "@/hooks/use-revenue-month";
+import { useCurrentRevenueDate, useRevenueMonth, useRevenueYear } from "@/hooks/use-revenue-month";
 import { formatLongDate, formatMonthLabel, getMonthKey, getMonthKeyForDate } from "@/lib/date";
 import { formatRevenueMoney, type RevenueEntry } from "@/lib/revenue";
 
@@ -27,10 +27,11 @@ function RevenueWorkspace() {
   const [year, month] = monthKey.split("-").map(Number);
   const period = { year, month };
   const { data, error, reload } = useRevenueMonth(period);
+  const yearly = useRevenueYear(year);
   const [editor, setEditor] = useState<RevenueEntry | "new" | null>(null);
-  const [targetEditing, setTargetEditing] = useState(false);
+  const [targetEditing, setTargetEditing] = useState<"month" | "year" | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
-  const busy = editor !== null || targetEditing;
+  const busy = editor !== null || targetEditing !== null;
 
   function shiftMonth(offset: number) {
     const date = new Date(year, month - 1 + offset, 1);
@@ -40,8 +41,9 @@ function RevenueWorkspace() {
   function saved() {
     setFeedback("common.saved");
     setEditor(null);
-    setTargetEditing(false);
+    setTargetEditing(null);
     reload();
+    yearly.reload();
   }
 
   return (
@@ -75,10 +77,20 @@ function RevenueWorkspace() {
         {data ? <RevenueSummary data={data} /> : <p role={error ? "alert" : "status"}>{t(error ? "revenue.loadError" : "common.loading")}</p>}
         {error && <button type="button" className="app-button-secondary text-sm" onClick={reload}>{t("common.retry")}</button>}
         {data && <button type="button" disabled={busy} className="app-button-secondary text-sm"
-          onClick={() => { setSelectedMonth(monthKey); setTargetEditing(true); setFeedback(null); }}>{t("revenue.editTarget")}</button>}
+          onClick={() => { setSelectedMonth(monthKey); setTargetEditing("month"); setFeedback(null); }}>{t("revenue.editTarget")}</button>}
+      </section>
+      <section className="app-surface app-panel space-y-4" aria-labelledby="revenue-year-heading">
+        <h2 id="revenue-year-heading" className="font-semibold">{t("revenue.year")} {year}</h2>
+        {yearly.data ? <RevenueSummary yearly data={yearly.data} /> :
+          <p role={yearly.error ? "alert" : "status"}>{t(yearly.error ? "revenue.loadError" : "common.loading")}</p>}
+        {yearly.error && <button type="button" className="app-button-secondary text-sm" onClick={yearly.reload}>{t("common.retry")}</button>}
+        {yearly.data && <button type="button" disabled={busy} className="app-button-secondary text-sm"
+          onClick={() => { setSelectedMonth(monthKey); setTargetEditing("year"); setFeedback(null); }}>{t("revenue.editYearTarget")}</button>}
+        {targetEditing === "year" && yearly.data &&
+          <RevenueTargetForm yearly key={year} period={period} target={yearly.data.target} onSaved={saved} onClose={() => setTargetEditing(null)} />}
       </section>
       {feedback && <p role="status" className="text-sm text-[color:var(--muted)]">{t(feedback)}</p>}
-      {targetEditing && data && <RevenueTargetForm key={monthKey} period={period} target={data.target} onSaved={saved} onClose={() => setTargetEditing(false)} />}
+      {targetEditing === "month" && data && <RevenueTargetForm key={monthKey} period={period} target={data.target} onSaved={saved} onClose={() => setTargetEditing(null)} />}
       {editor && <RevenueEntryForm key={editor === "new" ? "new" : editor.id}
         entry={editor === "new" ? undefined : editor}
         onClose={() => setEditor(null)}

@@ -6,7 +6,7 @@ import {
   currentRevenueDate, normalizeRevenueAmount, revenueCategories,
   type RevenueEntry, type RevenueFields, type RevenuePeriod, type RevenueTarget,
 } from "@/lib/revenue";
-import { deleteRevenueEntry, saveRevenueEntry, saveRevenueTarget } from "@/services/revenue-api-service";
+import { deleteRevenueEntry, saveRevenueEntry, saveRevenueTarget, saveRevenueYearTarget } from "@/services/revenue-api-service";
 
 export function RevenueEntryForm({ entry, onSaved, onDeleted, onClose }: {
   entry?: RevenueEntry;
@@ -78,7 +78,7 @@ export function RevenueEntryForm({ entry, onSaved, onDeleted, onClose }: {
           </div>
           <label className="grid gap-2 text-sm font-medium">
             <span>{t("revenue.descriptionLabel")}</span>
-            <input className="app-input text-base sm:text-sm" value={fields.description}
+            <textarea className="app-input min-h-28 resize-y text-base sm:text-sm" rows={4} value={fields.description}
               onChange={(event) => change("description", event.target.value)} maxLength={500} required />
           </label>
           <div className="grid gap-2 text-sm font-medium">
@@ -101,9 +101,10 @@ export function RevenueEntryForm({ entry, onSaved, onDeleted, onClose }: {
   );
 }
 
-export function RevenueTargetForm({ period, target, onSaved, onClose }: {
+export function RevenueTargetForm({ period, target, onSaved, onClose, yearly = false }: {
   period: RevenuePeriod;
-  target: RevenueTarget | null;
+  target: Pick<RevenueTarget, "targetAmount"> | null;
+  yearly?: boolean;
   onSaved: () => void;
   onClose: () => void;
 }) {
@@ -116,13 +117,14 @@ export function RevenueTargetForm({ period, target, onSaved, onClose }: {
     if (pending) return;
     let normalized: string;
     try { normalized = normalizeRevenueAmount(amount, true); } catch {
-      setError("revenue.invalidTarget");
+      setError(yearly ? "revenue.invalidYearTarget" : "revenue.invalidTarget");
       return;
     }
     setPending(true);
     setError(null);
     try {
-      await saveRevenueTarget(period, normalized);
+      if (yearly) await saveRevenueYearTarget(period.year, normalized);
+      else await saveRevenueTarget(period, normalized);
       onSaved();
     } catch {
       setError("revenue.saveError");
@@ -131,12 +133,12 @@ export function RevenueTargetForm({ period, target, onSaved, onClose }: {
     }
   }
   return (
-    <form className="app-surface app-panel" onSubmit={submit} aria-label={t("revenue.editTarget")}>
+    <form className="app-surface app-panel" onSubmit={submit} aria-label={t(yearly ? "revenue.editYearTarget" : "revenue.editTarget")}>
       <fieldset disabled={pending} className="min-w-0 space-y-3">
         <label className="grid gap-2 text-sm font-medium">
-          <span>{t("revenue.target")}</span>
+          <span>{t(yearly ? "revenue.yearTarget" : "revenue.target")}</span>
           <input className="app-input text-base sm:text-sm" type="text" inputMode="decimal"
-            value={amount} maxLength={15} onChange={(event) => setAmount(event.target.value)} placeholder="2000,00" required />
+            value={amount} maxLength={15} onChange={(event) => setAmount(event.target.value)} placeholder={yearly ? "25000,00" : "2000,00"} required />
         </label>
         {error && <p role="alert" className="app-text-danger text-sm">{t(error)}</p>}
         <div className="flex gap-2">

@@ -1,6 +1,6 @@
 "use client";
 
-import type { RevenueEntry, RevenueFields, RevenueMonth, RevenuePeriod, RevenueTarget } from "@/lib/revenue";
+import type { RevenueEntry, RevenueFields, RevenueMonth, RevenuePeriod, RevenueTarget, RevenueYear, YearlyRevenueTarget } from "@/lib/revenue";
 
 async function requestRevenue<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/revenue${path}`, { ...init, cache: "no-store" });
@@ -10,6 +10,18 @@ async function requestRevenue<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function loadRevenueMonth(period: RevenuePeriod, signal?: AbortSignal) {
   return requestRevenue<RevenueMonth>(`?year=${period.year}&month=${period.month}`, { signal });
+}
+
+export function loadRevenueYear(year: number, signal?: AbortSignal) {
+  return requestRevenue<RevenueYear>(`/year-target?year=${year}`, { signal });
+}
+
+export async function saveRevenueYearTarget(year: number, targetAmount: string) {
+  const { target } = await requestRevenue<{ target: YearlyRevenueTarget }>("/year-target", {
+    method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ year, targetAmount }),
+  });
+  return target;
 }
 
 export async function saveRevenueEntry(fields: RevenueFields, id?: string) {
