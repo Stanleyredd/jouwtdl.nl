@@ -1,7 +1,7 @@
 import "server-only";
 
 import { getCurrentUser } from "@/lib/auth";
-import { parseRevenuePeriod, RevenueValidationError } from "@/lib/revenue";
+import { parseRevenuePeriod, RevenueOptionNotFoundError, RevenueValidationError } from "@/lib/revenue";
 
 export async function withRevenueUser(action: (userId: string) => Promise<Response>) {
   try {
@@ -11,6 +11,7 @@ export async function withRevenueUser(action: (userId: string) => Promise<Respon
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   } catch (error) {
+    if (error instanceof RevenueOptionNotFoundError) return revenueNotFound();
     const invalid = error instanceof RevenueValidationError;
     return Response.json({
       error: invalid ? "Controleer bedrag, datum en overige velden." : "De omzet kon niet worden verwerkt. Probeer het opnieuw.",

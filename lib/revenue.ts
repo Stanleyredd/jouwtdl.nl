@@ -1,15 +1,49 @@
-export const revenueCategories = ["shoes", "business", "trading", "other"] as const;
-export type RevenueCategory = (typeof revenueCategories)[number];
+export const legacyRevenueCategories = ["shoes", "business", "trading", "other"] as const;
+
+export interface RevenueOption {
+  id: string;
+  name: string;
+  defaultKey: string | null;
+}
+
+export interface RevenueOptions {
+  categories: RevenueOption[];
+  channels: RevenueOption[];
+}
+
+export type RevenueOptionKind = "categories" | "channels";
+
+export const defaultRevenueCategories = [
+  { defaultKey: "shoes", name: "Schoenen" },
+  { defaultKey: "clothing", name: "Kleding" },
+  { defaultKey: "electronics", name: "Elektronica" },
+  { defaultKey: "accessories", name: "Accessoires" },
+  { defaultKey: "business", name: "Business" },
+  { defaultKey: "trading", name: "Trading" },
+  { defaultKey: "other", name: "Overig" },
+];
+export const defaultRevenueChannels = [
+  { defaultKey: "vinted", name: "Vinted" },
+  { defaultKey: "ebay", name: "eBay" },
+  { defaultKey: "snapchat", name: "Snapchat" },
+  { defaultKey: "word_of_mouth", name: "Mond-op-mond" },
+  { defaultKey: "marktplaats", name: "Marktplaats" },
+  { defaultKey: "instagram", name: "Instagram" },
+  { defaultKey: "other", name: "Overig" },
+];
 
 export interface RevenueFields {
   amount: string;
   description: string;
-  category: RevenueCategory;
+  categoryId: string;
+  channelId: string;
   entryDate: string;
 }
 
 export interface RevenueEntry extends RevenueFields {
   id: string;
+  category: RevenueOption;
+  channel: RevenueOption;
   createdAt: string;
   updatedAt: string;
 }
@@ -45,6 +79,31 @@ export interface RevenueYear {
 }
 
 export class RevenueValidationError extends Error {}
+export class RevenueOptionNotFoundError extends Error {}
+
+export type RevenueEntryInput = Partial<RevenueFields> & {
+  legacyCategory?: (typeof legacyRevenueCategories)[number];
+};
+
+export function normalizeRevenueOptionName(value: unknown) {
+  if (typeof value !== "string") throw new RevenueValidationError("Invalid option name");
+  const name = value.normalize("NFKC").trim().replace(/\s+/gu, " ");
+  const normalizedName = name.toLowerCase();
+  if (!name || name.length > 80 || normalizedName.length > 80 || /[\u0000-\u001f\u007f]/u.test(name)) {
+    throw new RevenueValidationError("Invalid option name");
+  }
+  return { name, normalizedName };
+}
+
+export function filterRevenueEntries(entries: RevenueEntry[], categoryId: string, channelId: string) {
+  return entries.filter((entry) =>
+    (!categoryId || entry.categoryId === categoryId) && (!channelId || entry.channelId === channelId),
+  );
+}
+
+export function revenueOptionLabel(option: RevenueOption, kind: RevenueOptionKind, t: (key: string) => string) {
+  return option.defaultKey ? t(`revenue.${kind === "categories" ? "category" : "channel"}.${option.defaultKey}`) : option.name;
+}
 
 export function currentRevenueDate(now = new Date()) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -94,10 +153,10 @@ export function parseRevenueDate(value: unknown) {
   return date;
 }
 
-export function parseRevenueFields(body: unknown, creating: boolean): Partial<RevenueFields> {
+export function parseRevenueFields(body: unknown, creating: boolean): RevenueEntryInput {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new RevenueValidationError("Invalid payload");
   const candidate = body as Record<string, unknown>;
-  const fields: Partial<RevenueFields> = {};
+  const fields: RevenueEntryInput = {};
   if (creating || "amount" in candidate) fields.amount = normalizeRevenueAmount(candidate.amount);
   if (creating || "description" in candidate) {
     if (typeof candidate.description !== "string" || !candidate.description.trim() ||
@@ -110,10 +169,19 @@ export function parseRevenueFields(body: unknown, creating: boolean): Partial<Re
     fields.entryDate = parseRevenueDate(candidate.entryDate).toISOString().slice(0, 10);
   }
   if ("category" in candidate) {
-    if (!revenueCategories.some((option) => option === candidate.category)) {
+    if ("categoryId" in candidate || !legacyRevenueCategories.some((option) => option === candidate.category)) {
       throw new RevenueValidationError("Invalid category");
     }
-    fields.category = candidate.category as RevenueCategory;
+    fields.legacyCategory = candidate.category as (typeof legacyRevenueCategories)[number];
+  }
+  for (const key of ["categoryId", "channelId"] as const) {
+    if (key in candidate) {
+      const value = candidate[key];
+      if (typeof value !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value)) {
+        throw new RevenueValidationError("Invalid option id");
+      }
+      fields[key] = value;
+    }
   }
   if (!Object.keys(fields).length) throw new RevenueValidationError("Invalid payload");
   return fields;

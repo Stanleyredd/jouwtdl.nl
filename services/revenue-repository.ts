@@ -1,16 +1,23 @@
 import "server-only";
 
-import { Prisma, type RevenueEntry as EntryRow, type MonthlyRevenueTarget as TargetRow, type YearlyRevenueTarget as YearTargetRow } from "@prisma/client";
+import { Prisma, type MonthlyRevenueTarget as TargetRow, type YearlyRevenueTarget as YearTargetRow } from "@prisma/client";
 import { getPrismaClient } from "@/lib/prisma";
 import {
   normalizeRevenueAmount, parseRevenueDate, parseRevenuePeriod, parseRevenueYear,
-  type RevenueFields, type RevenueMonth, type RevenuePeriod, type RevenueYear,
+  legacyRevenueCategories, RevenueOptionNotFoundError,
+  type RevenueEntryInput, type RevenueFields, type RevenueMonth, type RevenuePeriod, type RevenueYear,
 } from "@/lib/revenue";
+import { ensureRevenueOptionsForUser, mapRevenueOption } from "@/services/revenue-option-repository";
+
+const entryInclude = { category: true, channel: true } satisfies Prisma.RevenueEntryInclude;
+type EntryRow = Prisma.RevenueEntryGetPayload<{ include: typeof entryInclude }>;
 
 function mapEntry(row: EntryRow) {
   return {
     id: row.id, amount: row.amount.toFixed(2), description: row.description,
-    category: row.category, entryDate: row.entryDate.toISOString().slice(0, 10),
+    categoryId: row.categoryId, channelId: row.channelId,
+    category: mapRevenueOption(row.category), channel: mapRevenueOption(row.channel),
+    entryDate: row.entryDate.toISOString().slice(0, 10),
     createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
   };
 }
@@ -67,7 +74,7 @@ export async function getRevenueMonthForUser(userId: string, period: RevenuePeri
   };
   const [entries, aggregate, target] = await getPrismaClient().$transaction([
     getPrismaClient().revenueEntry.findMany({
-      where, orderBy: [{ entryDate: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+      where, include: entryInclude, orderBy: [{ entryDate: "desc" }, { createdAt: "desc" }, { id: "desc" }],
     }),
     getPrismaClient().revenueEntry.aggregate({ where, _sum: { amount: true } }),
     getPrismaClient().monthlyRevenueTarget.findUnique({ where: { userId_year_month: { userId, year, month } } }),
@@ -102,30 +109,71 @@ export async function saveRevenueTargetForUser(userId: string, period: RevenuePe
 }
 
 export async function getRevenueEntryForUser(userId: string, id: string) {
-  const row = await getPrismaClient().revenueEntry.findUnique({ where: { id_userId: { id, userId } } });
+  const row = await getPrismaClient().revenueEntry.findUnique({ where: { id_userId: { id, userId } }, include: entryInclude });
   return row ? mapEntry(row) : null;
 }
 
-export async function createRevenueEntryForUser(userId: string, fields: RevenueFields) {
-  const row = await getPrismaClient().revenueEntry.create({
-    data: {
-      userId, description: fields.description, category: fields.category,
-      amount: new Prisma.Decimal(normalizeRevenueAmount(fields.amount)), entryDate: parseRevenueDate(fields.entryDate),
-    },
-  });
-  return mapEntry(row);
+async function revenueLinks(
+  prisma: Prisma.TransactionClient, userId: string, fields: RevenueEntryInput, creating: boolean,
+) {
+  const links: { categoryId?: string; channelId?: string; legacyCategory?: (typeof legacyRevenueCategories)[number] } = {};
+  if (creating || fields.categoryId !== undefined || fields.legacyCategory !== undefined) {
+    const category = await prisma.revenueCategory.findUnique({
+      where: fields.categoryId
+        ? { id_userId: { id: fields.categoryId, userId } }
+        : { userId_defaultKey: { userId, defaultKey: fields.legacyCategory ?? "other" } },
+    });
+    if (!category) throw new RevenueOptionNotFoundError();
+    links.categoryId = category.id;
+    links.legacyCategory = legacyRevenueCategories.find((key) => key === category.defaultKey) ?? "other";
+  }
+  if (creating || fields.channelId !== undefined) {
+    const channel = await prisma.revenueChannel.findUnique({
+      where: fields.channelId
+        ? { id_userId: { id: fields.channelId, userId } }
+        : { userId_defaultKey: { userId, defaultKey: "other" } },
+    });
+    if (!channel) throw new RevenueOptionNotFoundError();
+    links.channelId = channel.id;
+  }
+  return links;
 }
 
-export async function updateRevenueEntryForUser(userId: string, id: string, fields: Partial<RevenueFields>) {
-  const [row] = await getPrismaClient().revenueEntry.updateManyAndReturn({
-    where: { id, userId },
-    data: {
-      description: fields.description, category: fields.category,
-      ...(fields.amount !== undefined ? { amount: new Prisma.Decimal(normalizeRevenueAmount(fields.amount)) } : {}),
-      ...(fields.entryDate !== undefined ? { entryDate: parseRevenueDate(fields.entryDate) } : {}),
-    },
+export async function createRevenueEntryForUser(
+  userId: string, fields: RevenueEntryInput & Pick<RevenueFields, "amount" | "description" | "entryDate">,
+) {
+  return getPrismaClient().$transaction(async (prisma) => {
+    await ensureRevenueOptionsForUser(userId, prisma);
+    const links = await revenueLinks(prisma, userId, fields, true);
+    if (!links.categoryId || !links.channelId) throw new RevenueOptionNotFoundError();
+    return mapEntry(await prisma.revenueEntry.create({
+      data: {
+        userId, description: fields.description, ...links,
+        categoryId: links.categoryId, channelId: links.channelId,
+        amount: new Prisma.Decimal(normalizeRevenueAmount(fields.amount)), entryDate: parseRevenueDate(fields.entryDate),
+      },
+      include: entryInclude,
+    }));
   });
-  return row ? mapEntry(row) : null;
+}
+
+export async function updateRevenueEntryForUser(userId: string, id: string, fields: RevenueEntryInput) {
+  return getPrismaClient().$transaction(async (prisma) => {
+    const existing = await prisma.revenueEntry.findUnique({ where: { id_userId: { id, userId } } });
+    if (!existing) return null;
+    if (fields.legacyCategory !== undefined) await ensureRevenueOptionsForUser(userId, prisma);
+    const links = await revenueLinks(prisma, userId, fields, false);
+    const [row] = await prisma.revenueEntry.updateManyAndReturn({
+      where: { id, userId },
+      data: {
+        description: fields.description, ...links,
+        ...(fields.amount !== undefined ? { amount: new Prisma.Decimal(normalizeRevenueAmount(fields.amount)) } : {}),
+        ...(fields.entryDate !== undefined ? { entryDate: parseRevenueDate(fields.entryDate) } : {}),
+      },
+      include: entryInclude,
+    });
+    return row ? mapEntry(row) : null;
+  });
 }
 
 export async function deleteRevenueEntryForUser(userId: string, id: string) {

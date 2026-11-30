@@ -1,24 +1,31 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
+import { RevenueOptionSelect } from "@/components/revenue-option-select";
 import { useLanguage } from "@/hooks/use-language";
 import {
-  currentRevenueDate, normalizeRevenueAmount, revenueCategories,
+  currentRevenueDate, normalizeRevenueAmount,
   type RevenueEntry, type RevenueFields, type RevenuePeriod, type RevenueTarget,
+  type RevenueOptions, type RevenueOption, type RevenueOptionKind,
 } from "@/lib/revenue";
 import { deleteRevenueEntry, saveRevenueEntry, saveRevenueTarget, saveRevenueYearTarget } from "@/services/revenue-api-service";
 
-export function RevenueEntryForm({ entry, onSaved, onDeleted, onClose }: {
+export function RevenueEntryForm({ entry, options, onOptionCreated, onSaved, onDeleted, onClose }: {
   entry?: RevenueEntry;
+  options: RevenueOptions;
+  onOptionCreated: (kind: RevenueOptionKind, option: RevenueOption) => void;
   onSaved: (entry: RevenueEntry) => void;
   onDeleted: () => void;
   onClose: () => void;
 }) {
   const { t } = useLanguage();
-  const categoryId = useId();
   const [fields, setFields] = useState<RevenueFields>(entry ?? {
-    amount: "", description: "", category: "other", entryDate: currentRevenueDate(),
+    amount: "", description: "", entryDate: currentRevenueDate(),
+    categoryId: options.categories.find((option) => option.defaultKey === "other")?.id ?? "",
+    channelId: options.channels.find((option) => option.defaultKey === "other")?.id ?? "",
   });
+  const [optionEditing, setOptionEditing] = useState({ categories: false, channels: false });
+  const optionBusy = optionEditing.categories || optionEditing.channels;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,7 +35,7 @@ export function RevenueEntryForm({ entry, onSaved, onDeleted, onClose }: {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || optionBusy) return;
     let amount: string;
     try { amount = normalizeRevenueAmount(fields.amount); } catch {
       setError("revenue.invalidAmount");
@@ -81,19 +88,20 @@ export function RevenueEntryForm({ entry, onSaved, onDeleted, onClose }: {
             <textarea className="app-input min-h-28 resize-y text-base sm:text-sm" rows={4} value={fields.description}
               onChange={(event) => change("description", event.target.value)} maxLength={500} required />
           </label>
-          <div className="grid gap-2 text-sm font-medium">
-            <label htmlFor={categoryId}>{t("revenue.category")}</label>
-            <select id={categoryId} className="app-input text-base sm:text-sm" value={fields.category}
-              onChange={(event) => change("category", event.target.value as RevenueFields["category"])}>
-              {revenueCategories.map((category) => <option key={category} value={category}>{t(`revenue.category.${category}`)}</option>)}
-            </select>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <RevenueOptionSelect kind="categories" options={options.categories} value={fields.categoryId}
+              onChange={(value) => change("categoryId", value)} onCreated={onOptionCreated}
+              onEditingChange={(editing) => setOptionEditing((current) => ({ ...current, categories: editing }))} />
+            <RevenueOptionSelect kind="channels" options={options.channels} value={fields.channelId}
+              onChange={(value) => change("channelId", value)} onCreated={onOptionCreated}
+              onEditingChange={(editing) => setOptionEditing((current) => ({ ...current, channels: editing }))} />
           </div>
           <p className="text-xs text-[color:var(--muted)]">{t("revenue.refundHint")}</p>
           {error && <p role="alert" className="app-text-danger text-sm">{t(error)}</p>}
           <div className="flex flex-wrap gap-2">
-            <button type="submit" className="app-button-primary text-sm">{t(pending ? "revenue.saving" : entry ? "common.save" : "revenue.add")}</button>
-            <button type="button" className="app-button-secondary text-sm" onClick={onClose}>{t("common.cancel")}</button>
-            {entry && <button type="button" className="app-button-secondary app-text-danger text-sm sm:ml-auto" onClick={() => void remove()}>{t("revenue.delete")}</button>}
+            <button type="submit" disabled={optionBusy} className="app-button-primary text-sm">{t(pending ? "revenue.saving" : entry ? "common.save" : "revenue.add")}</button>
+            <button type="button" disabled={optionBusy} className="app-button-secondary text-sm" onClick={onClose}>{t("common.cancel")}</button>
+            {entry && <button type="button" disabled={optionBusy} className="app-button-secondary app-text-danger text-sm sm:ml-auto" onClick={() => void remove()}>{t("revenue.delete")}</button>}
           </div>
         </fieldset>
       </form>

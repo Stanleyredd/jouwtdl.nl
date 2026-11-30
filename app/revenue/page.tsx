@@ -6,11 +6,13 @@ import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { RevenueEntryForm, RevenueTargetForm } from "@/components/revenue-forms";
 import { RevenueSummary } from "@/components/revenue-summary";
+import { RevenueOptionSelect } from "@/components/revenue-option-select";
 import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/hooks/use-language";
 import { useCurrentRevenueDate, useRevenueMonth, useRevenueYear } from "@/hooks/use-revenue-month";
+import { useRevenueOptions } from "@/hooks/use-revenue-options";
 import { formatLongDate, formatMonthLabel, getMonthKey, getMonthKeyForDate } from "@/lib/date";
-import { formatRevenueMoney, type RevenueEntry } from "@/lib/revenue";
+import { filterRevenueEntries, formatRevenueMoney, revenueOptionLabel, type RevenueEntry } from "@/lib/revenue";
 
 export default function RevenuePage() {
   const { user, isReady } = useAuth();
@@ -29,6 +31,10 @@ function RevenueWorkspace() {
   const period = { year, month };
   const { data, error, reload } = useRevenueMonth(period);
   const yearly = useRevenueYear(selectedYear);
+  const options = useRevenueOptions();
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [channelFilter, setChannelFilter] = useState("");
+  const visibleEntries = filterRevenueEntries(data?.entries ?? [], categoryFilter, channelFilter);
   const [editor, setEditor] = useState<RevenueEntry | "new" | null>(null);
   const [targetEditing, setTargetEditing] = useState<"month" | "year" | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -50,7 +56,7 @@ function RevenueWorkspace() {
   return (
     <div className="space-y-5">
       <PageHeader eyebrow={t("app.name")} title={t("nav.revenue")} description={t("revenue.description")}
-        action={<button type="button" className="app-button-primary text-sm" disabled={busy || !data}
+        action={<button type="button" className="app-button-primary text-sm" disabled={busy || !data || !options.data}
           onClick={() => { setSelectedMonth(monthKey); setEditor("new"); setFeedback(null); }}>
           <Plus aria-hidden="true" className="h-4 w-4" />{t("revenue.add")}
         </button>} />
@@ -110,24 +116,38 @@ function RevenueWorkspace() {
           <RevenueTargetForm yearly key={selectedYear} period={{ year: selectedYear, month: 1 }} target={yearly.data.target} onSaved={saved} onClose={() => setTargetEditing(null)} />}
       </section>
       {feedback && <p role="status" className="text-sm text-[color:var(--muted)]">{t(feedback)}</p>}
+      {options.error && <div className="app-surface app-panel space-y-3">
+        <p role="alert" className="text-sm">{t("revenue.optionsLoadError")}</p>
+        <button type="button" className="app-button-secondary text-sm" onClick={options.reload}>{t("common.retry")}</button>
+      </div>}
       {targetEditing === "month" && data && <RevenueTargetForm key={monthKey} period={period} target={data.target} onSaved={saved} onClose={() => setTargetEditing(null)} />}
-      {editor && <RevenueEntryForm key={editor === "new" ? "new" : editor.id}
+      {editor && options.data && <RevenueEntryForm key={editor === "new" ? "new" : editor.id}
         entry={editor === "new" ? undefined : editor}
+        options={options.data} onOptionCreated={options.add}
         onClose={() => setEditor(null)}
         onSaved={(entry) => { setSelectedMonth(getMonthKeyForDate(entry.entryDate)); saved(); }}
         onDeleted={() => { saved(); setFeedback("revenue.deleted"); }}
       />}
       {data && <section className="space-y-3">
         <h2 className="text-sm font-semibold">{t("revenue.entries")}</h2>
+        {options.data && <div className="app-surface app-panel grid gap-4 sm:grid-cols-2" role="group" aria-label={t("revenue.filters")}>
+          <RevenueOptionSelect all kind="categories" options={options.data.categories} value={categoryFilter} onChange={setCategoryFilter} />
+          <RevenueOptionSelect all kind="channels" options={options.data.channels} value={channelFilter} onChange={setChannelFilter} />
+        </div>}
         {data.entries.length === 0 ? <EmptyState title={t("revenue.empty")} description={t("revenue.emptyHint")} /> :
+          visibleEntries.length === 0 ? <div className="space-y-3">
+            <EmptyState title={t("revenue.noMatches")} description={t("revenue.noMatchesHint")} />
+            <button type="button" className="app-button-secondary text-sm"
+              onClick={() => { setCategoryFilter(""); setChannelFilter(""); }}>{t("common.clear")}</button>
+          </div> :
           <ul className="space-y-3">
-            {data.entries.map((entry) => <li key={entry.id}>
+            {visibleEntries.map((entry) => <li key={entry.id}>
               <button type="button" className="app-surface app-panel block w-full space-y-2 text-left enabled:hover:border-[color:var(--border-strong)]"
-                disabled={busy} onClick={() => { setSelectedMonth(monthKey); setEditor(entry); setFeedback(null); }}>
+                disabled={busy || !options.data} onClick={() => { setSelectedMonth(monthKey); setEditor(entry); setFeedback(null); }}>
                 <span className="block break-words text-lg font-semibold tabular-nums">{formatRevenueMoney(entry.amount, language, true)}</span>
                 <span className="block text-sm [overflow-wrap:anywhere]">{entry.description}</span>
                 <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[color:var(--muted)]">
-                  <span>{t(`revenue.category.${entry.category}`)}</span>
+                  <span className="[overflow-wrap:anywhere]">{revenueOptionLabel(entry.category, "categories", t)} · {revenueOptionLabel(entry.channel, "channels", t)}</span>
                   <time dateTime={entry.entryDate}>{formatLongDate(entry.entryDate, language)}</time>
                 </span>
               </button>

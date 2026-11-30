@@ -13,6 +13,7 @@
  *   - User B cannot link a new daily task to User A's weekly/monthly goal.
  *   - both users can manage their own ideas, but not each other's by ID.
  *   - revenue targets and entries are isolated, with exact monthly sums.
+ *   - categories/channels are private and cannot be linked across users.
  *
  * Run against a disposable local app + database only -- never point
  * BASE_URL at a production deployment. See prisma/migrations for schema.
@@ -23,6 +24,7 @@
 
 import { checkRevenue } from "./revenue-isolation-cases.mjs";
 import { checkRevenueYear } from "./revenue-year-isolation-cases.mjs";
+import { checkRevenueOptions } from "./revenue-options-isolation-cases.mjs";
 
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:3000";
 const RUN_ID = Date.now();
@@ -318,6 +320,7 @@ async function main() {
   await checkIdeas(requestA, requestB, bSession.body?.user?.id);
   await checkRevenue({ requestA, requestB, anonymous: client(new Map()), userIdB: bSession.body?.user?.id, ok });
   await checkRevenueYear({ requestA, requestB, anonymous: client(new Map()), userIdB: bSession.body?.user?.id, ok });
+  await checkRevenueOptions({ requestA, requestB, anonymous: client(new Map()), userIdB: bSession.body?.user?.id, ok });
 
   console.log(`\n== 3. Unauthenticated access ==`);
   const noAuthDailyTasks = await fetch(`${BASE_URL}/api/daily-tasks`);

@@ -90,7 +90,7 @@ export async function checkRevenue({ requestA, requestB, anonymous, userIdB, ok 
   ok(edit.status === 200 && edit.body?.entry?.amount === "20.50" && edit.body.entry.entryDate === "2026-11-17",
     "Editing preserves selected calendar date and exact amount");
   const read = await requestA("/api/revenue/" + saved[1].id);
-  ok(read.body?.entry?.description === "Changed sale" && read.body.entry.category === "business",
+  ok(read.body?.entry?.description === "Changed sale" && read.body.entry.category.defaultKey === "business",
     "Edited description and category persist when reloaded");
   ok((await month(requestA)).body.total === "20.81", "Editing updates the monthly aggregate");
   ok((await requestB("/api/revenue/" + saved[1].id)).status === 404, "Editing cannot transfer ownership");

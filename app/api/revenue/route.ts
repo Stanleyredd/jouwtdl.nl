@@ -18,7 +18,7 @@ export async function POST(request: Request) {
       throw new RevenueValidationError("Invalid payload");
     }
     const entry = await createRevenueEntryForUser(userId, { ...fields, amount: fields.amount,
-      description: fields.description, entryDate: fields.entryDate, category: fields.category ?? "other" });
+      description: fields.description, entryDate: fields.entryDate });
     return Response.json({ entry }, { status: 201 });
   });
 }

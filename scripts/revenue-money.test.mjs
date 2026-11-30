@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   currentRevenueDate, formatRevenueMoney, normalizeRevenueAmount,
   parseRevenueDate, parseRevenueFields, parseRevenuePeriod, parseRevenueYear, formatRevenuePercentage,
+  normalizeRevenueOptionName, filterRevenueEntries,
 } from "../lib/revenue.ts";
 
 test("money accepts euro strings and preserves cents without floats", () => {
@@ -65,4 +66,37 @@ test("year selection validates independently of months; percentages keep one dec
   assert.equal(formatRevenuePercentage("73.8", "nl"), "73,8%");
   assert.equal(formatRevenuePercentage("109.2", "en"), "109.2%");
   assert.equal(formatRevenuePercentage("62", "nl"), "62%");
+});
+
+test("option names normalize case, Unicode and repeated whitespace", () => {
+  assert.deepEqual(normalizeRevenueOptionName("  Facebook   Marketplace  "), {
+    name: "Facebook Marketplace", normalizedName: "facebook marketplace",
+  });
+  assert.equal(normalizeRevenueOptionName("KLEDING").normalizedName, normalizeRevenueOptionName("kleding").normalizedName);
+  assert.equal(normalizeRevenueOptionName("\uFF45\uFF42\uFF41\uFF59").normalizedName, "ebay");
+  for (const name of ["", " ", "x".repeat(81), "\u0130".repeat(41), "test\0", null, 123]) {
+    assert.throws(() => normalizeRevenueOptionName(name));
+  }
+});
+
+test("option IDs are validated and legacy category payloads remain supported", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  assert.deepEqual(parseRevenueFields({ categoryId: id, channelId: id }, false), { categoryId: id, channelId: id });
+  assert.deepEqual(parseRevenueFields({ category: "shoes" }, false), { legacyCategory: "shoes" });
+  for (const fields of [{ categoryId: "" }, { channelId: null }, { category: "shoes", categoryId: id }]) {
+    assert.throws(() => parseRevenueFields(fields, false));
+  }
+});
+
+test("category and channel filters combine without changing source entries or amounts", () => {
+  const entries = [
+    { id: "sale", amount: "75.00", categoryId: "clothing", channelId: "vinted" },
+    { id: "refund", amount: "-50.00", categoryId: "shoes", channelId: "vinted" },
+    { id: "other", amount: "0.01", categoryId: "clothing", channelId: "ebay" },
+  ];
+  const before = JSON.stringify(entries);
+  assert.deepEqual(filterRevenueEntries(entries, "clothing", "").map((entry) => entry.id), ["sale", "other"]);
+  assert.deepEqual(filterRevenueEntries(entries, "", "vinted").map((entry) => entry.id), ["sale", "refund"]);
+  assert.deepEqual(filterRevenueEntries(entries, "clothing", "vinted").map((entry) => entry.id), ["sale"]);
+  assert.equal(JSON.stringify(entries), before);
 });

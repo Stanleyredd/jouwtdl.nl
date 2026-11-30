@@ -23,6 +23,8 @@ model Profile {
   dreamEntries           DreamEntry[]
   ideaEntries            IdeaEntry[]
   revenueEntries         RevenueEntry[]
+  revenueCategories      RevenueCategory[]
+  revenueChannels        RevenueChannel[]
   monthlyRevenueTargets  MonthlyRevenueTarget[]
   yearlyRevenueTargets   YearlyRevenueTarget[]
   monthlyGoals           MonthlyGoal[]
@@ -142,11 +144,48 @@ model IdeaEntry {
   @@map("idea_entries")
 }
 
-enum RevenueCategory {
+// Retained only for non-destructive migration and older API clients.
+enum LegacyRevenueCategory {
   shoes
   business
   trading
   other
+
+  @@map("RevenueCategory")
+}
+
+model RevenueCategory {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  name           String
+  normalizedName String   @map("normalized_name")
+  defaultKey     String?  @map("default_key")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user           Profile  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entries        RevenueEntry[]
+
+  @@unique([id, userId])
+  @@unique([userId, normalizedName])
+  @@unique([userId, defaultKey])
+  @@map("revenue_categories")
+}
+
+model RevenueChannel {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  name           String
+  normalizedName String   @map("normalized_name")
+  defaultKey     String?  @map("default_key")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user           Profile  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entries        RevenueEntry[]
+
+  @@unique([id, userId])
+  @@unique([userId, normalizedName])
+  @@unique([userId, defaultKey])
+  @@map("revenue_channels")
 }
 
 model MonthlyRevenueTarget {
@@ -181,14 +220,20 @@ model RevenueEntry {
   userId      String          @map("user_id") @db.Uuid
   amount      Decimal         @db.Decimal(14, 2)
   description String
-  category    RevenueCategory @default(other)
+  legacyCategory LegacyRevenueCategory @default(other) @map("category")
+  categoryId  String          @map("category_id") @db.Uuid
+  channelId   String          @map("channel_id") @db.Uuid
   entryDate   DateTime        @map("entry_date") @db.Date
   createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
   user        Profile         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category    RevenueCategory @relation(fields: [categoryId, userId], references: [id, userId], onDelete: NoAction)
+  channel     RevenueChannel  @relation(fields: [channelId, userId], references: [id, userId], onDelete: NoAction)
 
   @@unique([id, userId])
   @@index([userId, entryDate])
+  @@index([userId, categoryId])
+  @@index([userId, channelId])
   @@map("revenue_entries")
 }
 
