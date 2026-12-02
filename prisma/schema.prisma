@@ -23,6 +23,8 @@ model Profile {
   dreamEntries           DreamEntry[]
   ideaEntries            IdeaEntry[]
   revenueEntries         RevenueEntry[]
+  trades                 Trade[]
+  tradeCounter           TradeCounter?
   revenueCategories      RevenueCategory[]
   revenueChannels        RevenueChannel[]
   monthlyRevenueTargets  MonthlyRevenueTarget[]
@@ -235,6 +237,49 @@ model RevenueEntry {
   @@index([userId, categoryId])
   @@index([userId, channelId])
   @@map("revenue_entries")
+}
+
+enum TradeOrderType {
+  market
+  limit
+}
+
+model TradeCounter {
+  userId     String  @id @map("user_id") @db.Uuid
+  lastNumber Int     @map("last_number")
+  user       Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("trade_counters")
+}
+
+model Trade {
+  id            String         @id @default(uuid()) @db.Uuid
+  userId        String         @map("user_id") @db.Uuid
+  tradeNumber   Int            @map("trade_number")
+  tradeDate     DateTime       @map("trade_date") @db.Date
+  tradeTime     DateTime       @map("trade_time") @db.Time(0)
+  pair          String         @db.VarChar(32)
+  entryOrderType TradeOrderType @map("entry_order_type")
+  averageEntry  Decimal        @map("average_entry") @db.Decimal(38, 18)
+  stopLoss      Decimal        @map("stop_loss") @db.Decimal(38, 18)
+  averageExit   Decimal?       @map("average_exit") @db.Decimal(38, 18)
+  risk          Decimal        @db.Decimal(38, 18)
+  expectedLoss  Decimal        @map("expected_loss") @db.Decimal(38, 18)
+  realisedLoss  Decimal?       @map("realised_loss") @db.Decimal(38, 18)
+  size          Decimal        @db.Decimal(38, 18)
+  h1            Boolean        @default(false)
+  meanReversion Boolean        @default(false) @map("mean_reversion")
+  correctEntry  Boolean        @default(false) @map("correct_entry")
+  correctStop   Boolean        @default(false) @map("correct_stop")
+  correctTarget Boolean        @default(false) @map("correct_target")
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user          Profile        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([id, userId])
+  @@unique([userId, tradeNumber])
+  @@index([userId, tradeDate, tradeTime])
+  @@map("trades")
 }
 
 model MonthlyGoal {
