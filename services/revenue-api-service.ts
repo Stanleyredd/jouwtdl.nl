@@ -24,11 +24,11 @@ export async function saveRevenueYearTarget(year: number, targetAmount: string) 
   return target;
 }
 
-export async function saveRevenueEntry(fields: RevenueFields, id?: string) {
-  const { amount, description, entryDate, categoryId, channelId } = fields;
+export async function saveRevenueEntry(fields: RevenueFields & { otherChannelName?: string }, id?: string) {
+  const { amount, description, entryDate, categoryId, channelId, otherChannelName } = fields;
   const { entry } = await requestRevenue<{ entry: RevenueEntry }>(id ? `/${encodeURIComponent(id)}` : "", {
     method: id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ amount, description, entryDate, categoryId, channelId }),
+    body: JSON.stringify({ amount, description, entryDate, categoryId, channelId, otherChannelName }),
   });
   return entry;
 }

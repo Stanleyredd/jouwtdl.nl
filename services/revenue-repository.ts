@@ -4,10 +4,10 @@ import { Prisma, type MonthlyRevenueTarget as TargetRow, type YearlyRevenueTarge
 import { getPrismaClient } from "@/lib/prisma";
 import {
   normalizeRevenueAmount, parseRevenueDate, parseRevenuePeriod, parseRevenueYear,
-  legacyRevenueCategories, RevenueOptionNotFoundError,
+  legacyRevenueCategories, normalizeRevenueOptionName, RevenueOptionNotFoundError, RevenueValidationError,
   type RevenueEntryInput, type RevenueFields, type RevenueMonth, type RevenuePeriod, type RevenueYear,
 } from "@/lib/revenue";
-import { ensureRevenueOptionsForUser, mapRevenueOption } from "@/services/revenue-option-repository";
+import { ensureRevenueOptionsForUser, findOrCreateRevenueChannel, mapRevenueOption } from "@/services/revenue-option-repository";
 
 const entryInclude = { category: true, channel: true } satisfies Prisma.RevenueEntryInclude;
 type EntryRow = Prisma.RevenueEntryGetPayload<{ include: typeof entryInclude }>;
@@ -115,6 +115,7 @@ export async function getRevenueEntryForUser(userId: string, id: string) {
 
 async function revenueLinks(
   prisma: Prisma.TransactionClient, userId: string, fields: RevenueEntryInput, creating: boolean,
+  existingChannelId?: string,
 ) {
   const links: { categoryId?: string; channelId?: string; legacyCategory?: (typeof legacyRevenueCategories)[number] } = {};
   if (creating || fields.categoryId !== undefined || fields.legacyCategory !== undefined) {
@@ -127,14 +128,22 @@ async function revenueLinks(
     links.categoryId = category.id;
     links.legacyCategory = legacyRevenueCategories.find((key) => key === category.defaultKey) ?? "other";
   }
-  if (creating || fields.channelId !== undefined) {
+  if (creating || fields.channelId !== undefined || fields.otherChannelName !== undefined) {
+    const selectedChannelId = fields.channelId ?? existingChannelId;
     const channel = await prisma.revenueChannel.findUnique({
-      where: fields.channelId
-        ? { id_userId: { id: fields.channelId, userId } }
+      where: selectedChannelId
+        ? { id_userId: { id: selectedChannelId, userId } }
         : { userId_defaultKey: { userId, defaultKey: "other" } },
     });
     if (!channel) throw new RevenueOptionNotFoundError();
-    links.channelId = channel.id;
+    if (fields.otherChannelName !== undefined) {
+      if (channel.defaultKey !== "other") throw new RevenueValidationError("Custom name requires Other");
+      links.channelId = (await findOrCreateRevenueChannel(
+        prisma, userId, normalizeRevenueOptionName(fields.otherChannelName),
+      )).id;
+    } else {
+      links.channelId = channel.id;
+    }
   }
   return links;
 }
@@ -162,7 +171,7 @@ export async function updateRevenueEntryForUser(userId: string, id: string, fiel
     const existing = await prisma.revenueEntry.findUnique({ where: { id_userId: { id, userId } } });
     if (!existing) return null;
     if (fields.legacyCategory !== undefined) await ensureRevenueOptionsForUser(userId, prisma);
-    const links = await revenueLinks(prisma, userId, fields, false);
+    const links = await revenueLinks(prisma, userId, fields, false, existing.channelId);
     const [row] = await prisma.revenueEntry.updateManyAndReturn({
       where: { id, userId },
       data: {

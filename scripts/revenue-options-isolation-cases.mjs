@@ -9,11 +9,11 @@ export async function checkRevenueOptions({ requestA, requestB, anonymous, userI
   const bCategories = await list(requestB, "categories");
   const bChannels = await list(requestB, "channels");
   const find = (result, kind, key) => result.body[kind].find((option) => option.defaultKey === key);
-  ok(aCategories.body?.categories?.length === 7 && aChannels.body?.channels?.length === 7,
-    "Each user receives seven private default categories and channels");
+  ok(aCategories.body?.categories?.length === 7 && aChannels.body?.channels?.length === 8,
+    "Each user receives seven private default categories and eight private default channels");
   ok(["shoes", "clothing", "electronics", "accessories", "business", "trading", "other"]
     .every((key) => find(aCategories, "categories", key)), "Required category defaults exist");
-  ok(["vinted", "ebay", "snapchat", "word_of_mouth", "marktplaats", "instagram", "other"]
+  ok(["vinted", "ebay", "facebook", "snapchat", "word_of_mouth", "marktplaats", "instagram", "other"]
     .every((key) => find(aChannels, "channels", key)), "Required channel defaults exist");
   ok(aCategories.body.categories.every((option) => !bCategories.body.categories.some((other) => other.id === option.id)) &&
     aChannels.body.channels.every((option) => !bChannels.body.channels.some((other) => other.id === option.id)),
@@ -27,6 +27,10 @@ export async function checkRevenueOptions({ requestA, requestB, anonymous, userI
   }
   const kleding = await create(requestA, "categories", "  KLEDING ");
   const vinted = await create(requestA, "channels", "vinted");
+  const facebook = await create(requestA, "channels", "   FACEBOOK  ");
+  ok(facebook.body?.option?.id === find(aChannels, "channels", "facebook").id &&
+    (await list(requestA, "channels")).body.channels.filter(({ name }) => name.toLowerCase() === "facebook").length === 1,
+  "Default Facebook is reused after normalization; repeated loads never duplicate it");
   ok(kleding.body?.option?.id === find(aCategories, "categories", "clothing").id &&
     vinted.body?.option?.id === find(aChannels, "channels", "vinted").id,
   "Adding Kleding/Vinted returns the existing normalized option without duplication");
@@ -90,4 +94,39 @@ export async function checkRevenueOptions({ requestA, requestB, anonymous, userI
   ok(monthBefore.body.total === "25.00" && monthAfter.body.total === monthBefore.body.total &&
     yearAfter.body.total === yearBefore.body.total, "Changing associations leaves exact monthly/yearly totals unchanged");
   ok((await requestB(path)).status === 404, "Options cannot be used to read another user's entry");
+
+  const otherA = find(aChannels, "channels", "other").id;
+  const otherB = find(bChannels, "channels", "other").id;
+  const saveOther = (extra) => requestA("/api/revenue", {
+    method: "POST", body: JSON.stringify({
+      amount: "12.34", description: "Test Other", entryDate: "2041-01-05",
+      channelId: otherA, userId: userIdB, ...extra,
+    }),
+  });
+  const blank = await saveOther({ otherChannelName: "  " });
+  ok(blank.status === 201 && blank.body.entry.channelId === otherA, "Blank name keeps Other");
+  const custom = await saveOther({ otherChannelName: "  Live   Marketplace " });
+  ok(custom.status === 201 && custom.body?.entry?.channel?.name === "Live Marketplace" &&
+    custom.body.entry.channelId !== otherA, "Other with a name creates and immediately links a normal channel");
+  const repeated = await saveOther({ otherChannelName: " LIVE MARKETPLACE " });
+  ok(repeated.status === 201 && repeated.body?.entry?.channelId === custom.body?.entry?.channelId,
+    "Other reuses a normalized name instead of duplicating it");
+  ok((await saveOther({ otherChannelName: "x".repeat(81) })).status === 400 &&
+    (await saveOther({ otherChannelName: "Hidden text", channelId: aChannelId })).status === 400 &&
+    (await saveOther({ otherChannelName: "Foreign Other", channelId: otherB })).status === 404,
+  "Invalid names, hidden text and a foreign Other channel are rejected");
+  const editedOther = await patch(requestA, blank.body.entry.id, { channelId: otherA, otherChannelName: "TikTok" });
+  ok(editedOther.status === 200 && editedOther.body?.entry?.channel?.name === "TikTok" &&
+    (await requestA("/api/revenue/" + blank.body.entry.id)).body.entry.channelId === editedOther.body.entry.channelId,
+  "Editing Other creates a reusable channel and links it persistently");
+  const channelsA = (await list(requestA, "channels")).body.channels;
+  const channelsB = (await list(requestB, "channels")).body.channels;
+  ok(channelsA.filter(({ name }) => name === "Live Marketplace").length === 1 &&
+    channelsA.some(({ name }) => name === "TikTok") &&
+    !channelsA.some(({ name }) => ["Hidden text", "Foreign Other"].includes(name)) &&
+    !channelsB.some(({ name }) => ["Live Marketplace", "TikTok"].includes(name)),
+  "Created channels stay private and rejected inputs leave no channels behind");
+  ok((await requestA("/api/revenue?year=2041&month=1")).body.total === "37.02" &&
+    (await requestA("/api/revenue/year-target?year=2041")).body.total === "37.02",
+  "Auto-creating or reusing channels does not alter exact monthly and yearly sums");
 }

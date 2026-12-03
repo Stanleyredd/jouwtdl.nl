@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { RevenueOptionSelect } from "@/components/revenue-option-select";
 import { useLanguage } from "@/hooks/use-language";
 import {
-  currentRevenueDate, normalizeRevenueAmount,
+  currentRevenueDate, normalizeOtherRevenueChannel, normalizeRevenueAmount,
   type RevenueEntry, type RevenueFields, type RevenuePeriod, type RevenueTarget,
   type RevenueOptions, type RevenueOption, type RevenueOptionKind,
 } from "@/lib/revenue";
@@ -24,6 +24,8 @@ export function RevenueEntryForm({ entry, options, onOptionCreated, onSaved, onD
     categoryId: options.categories.find((option) => option.defaultKey === "other")?.id ?? "",
     channelId: options.channels.find((option) => option.defaultKey === "other")?.id ?? "",
   });
+  const [otherChannelText, setOtherChannelText] = useState("");
+  const isOtherChannel = options.channels.some((option) => option.id === fields.channelId && option.defaultKey === "other");
   const [optionEditing, setOptionEditing] = useState({ categories: false, channels: false });
   const optionBusy = optionEditing.categories || optionEditing.channels;
   const [pending, setPending] = useState(false);
@@ -41,10 +43,19 @@ export function RevenueEntryForm({ entry, options, onOptionCreated, onSaved, onD
       setError("revenue.invalidAmount");
       return;
     }
+    let otherChannelName: string | undefined;
+    try {
+      otherChannelName = isOtherChannel ? normalizeOtherRevenueChannel(otherChannelText) : undefined;
+    } catch {
+      setError("revenue.invalidOptionName");
+      return;
+    }
     setPending(true);
     setError(null);
     try {
-      onSaved(await saveRevenueEntry({ ...fields, amount }, entry?.id));
+      const saved = await saveRevenueEntry({ ...fields, amount, otherChannelName }, entry?.id);
+      if (otherChannelName !== undefined) onOptionCreated("channels", saved.channel);
+      onSaved(saved);
     } catch {
       setError("revenue.saveError");
     } finally {
@@ -92,9 +103,19 @@ export function RevenueEntryForm({ entry, options, onOptionCreated, onSaved, onD
             <RevenueOptionSelect kind="categories" options={options.categories} value={fields.categoryId}
               onChange={(value) => change("categoryId", value)} onCreated={onOptionCreated}
               onEditingChange={(editing) => setOptionEditing((current) => ({ ...current, categories: editing }))} />
-            <RevenueOptionSelect kind="channels" options={options.channels} value={fields.channelId}
-              onChange={(value) => change("channelId", value)} onCreated={onOptionCreated}
-              onEditingChange={(editing) => setOptionEditing((current) => ({ ...current, channels: editing }))} />
+            <div className="min-w-0 space-y-3">
+              <RevenueOptionSelect kind="channels" options={options.channels} value={fields.channelId}
+                onChange={(value) => {
+                  if (value !== fields.channelId) setOtherChannelText("");
+                  change("channelId", value);
+                }} onCreated={onOptionCreated}
+                onEditingChange={(editing) => setOptionEditing((current) => ({ ...current, channels: editing }))} />
+              {isOtherChannel && <label className="grid gap-2 text-sm font-medium">
+                <span>{t("revenue.otherChannelName")}</span>
+                <input className="app-input text-base sm:text-sm" maxLength={80}
+                  value={otherChannelText} onChange={(event) => setOtherChannelText(event.target.value)} />
+              </label>}
+            </div>
           </div>
           <p className="text-xs text-[color:var(--muted)]">{t("revenue.refundHint")}</p>
           {error && <p role="alert" className="app-text-danger text-sm">{t(error)}</p>}

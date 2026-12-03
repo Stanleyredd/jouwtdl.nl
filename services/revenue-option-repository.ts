@@ -46,7 +46,12 @@ export async function createRevenueCategoryForUser(userId: string, value: unknow
 export async function createRevenueChannelForUser(userId: string, value: unknown) {
   const data = normalizeRevenueOptionName(value);
   await ensureRevenueOptionsForUser(userId);
-  const prisma = getPrismaClient();
+  return findOrCreateRevenueChannel(getPrismaClient(), userId, data);
+}
+
+export async function findOrCreateRevenueChannel(
+  prisma: Prisma.TransactionClient, userId: string, data: ReturnType<typeof normalizeRevenueOptionName>,
+) {
   await prisma.revenueChannel.createMany({ data: [{ userId, ...data }], skipDuplicates: true });
   const row = await prisma.revenueChannel.findUnique({
     where: { userId_normalizedName: { userId, normalizedName: data.normalizedName } },

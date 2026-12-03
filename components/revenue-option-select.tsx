@@ -4,9 +4,17 @@ import { useId, useState } from "react";
 import { Plus } from "lucide-react";
 import { useLanguage } from "@/hooks/use-language";
 import {
-  normalizeRevenueOptionName, revenueOptionLabel, type RevenueOption, type RevenueOptionKind,
+  defaultRevenueChannels, normalizeRevenueOptionName, revenueOptionLabel, type RevenueOption, type RevenueOptionKind,
 } from "@/lib/revenue";
 import { createRevenueOption } from "@/services/revenue-api-service";
+
+function channelOrder(option: RevenueOption) {
+  if (option.defaultKey === "other") return defaultRevenueChannels.length;
+  const index = defaultRevenueChannels.findIndex((channel) =>
+    channel.defaultKey === option.defaultKey || channel.name.toLowerCase() === option.name.toLowerCase(),
+  );
+  return index < 0 ? defaultRevenueChannels.length - 1 : index;
+}
 
 export function RevenueOptionSelect({ kind, options, value, onChange, onCreated, onEditingChange, all = false }: {
   kind: RevenueOptionKind;
@@ -17,13 +25,16 @@ export function RevenueOptionSelect({ kind, options, value, onChange, onCreated,
   onEditingChange?: (editing: boolean) => void;
   all?: boolean;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const id = useId();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const addLabel = kind === "categories" ? "revenue.addCategory" : "revenue.addChannel";
+  const displayedOptions = kind === "channels" ? [...options].sort((a, b) =>
+    channelOrder(a) - channelOrder(b) || a.name.localeCompare(b.name, language),
+  ) : options;
 
   function close() {
     setAdding(false);
@@ -60,7 +71,7 @@ export function RevenueOptionSelect({ kind, options, value, onChange, onCreated,
         <select id={id} className="app-input min-w-0 text-base sm:text-sm" value={value} required={!all}
           disabled={pending} onChange={(event) => onChange(event.target.value)}>
           {all && <option value="">{t("revenue.allOptions")}</option>}
-          {options.map((option) => <option key={option.id} value={option.id}>{revenueOptionLabel(option, kind, t)}</option>)}
+          {displayedOptions.map((option) => <option key={option.id} value={option.id}>{revenueOptionLabel(option, kind, t)}</option>)}
         </select>
         {onCreated && <button type="button" className="app-icon-button shrink-0" aria-label={t(addLabel)}
           title={t(addLabel)} disabled={adding || pending} onClick={() => {

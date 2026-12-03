@@ -24,11 +24,12 @@ export const defaultRevenueCategories = [
 ];
 export const defaultRevenueChannels = [
   { defaultKey: "vinted", name: "Vinted" },
+  { defaultKey: "marktplaats", name: "Marktplaats" },
   { defaultKey: "ebay", name: "eBay" },
+  { defaultKey: "facebook", name: "Facebook" },
+  { defaultKey: "instagram", name: "Instagram" },
   { defaultKey: "snapchat", name: "Snapchat" },
   { defaultKey: "word_of_mouth", name: "Mond-op-mond" },
-  { defaultKey: "marktplaats", name: "Marktplaats" },
-  { defaultKey: "instagram", name: "Instagram" },
   { defaultKey: "other", name: "Overig" },
 ];
 
@@ -83,7 +84,12 @@ export class RevenueOptionNotFoundError extends Error {}
 
 export type RevenueEntryInput = Partial<RevenueFields> & {
   legacyCategory?: (typeof legacyRevenueCategories)[number];
+  otherChannelName?: string;
 };
+
+export function normalizeOtherRevenueChannel(value: unknown) {
+  return typeof value === "string" && !value.trim() ? undefined : normalizeRevenueOptionName(value).name;
+}
 
 export function normalizeRevenueOptionName(value: unknown) {
   if (typeof value !== "string") throw new RevenueValidationError("Invalid option name");
@@ -182,6 +188,10 @@ export function parseRevenueFields(body: unknown, creating: boolean): RevenueEnt
       }
       fields[key] = value;
     }
+  }
+  if ("otherChannelName" in candidate) {
+    const name = normalizeOtherRevenueChannel(candidate.otherChannelName);
+    if (name !== undefined) fields.otherChannelName = name;
   }
   if (!Object.keys(fields).length) throw new RevenueValidationError("Invalid payload");
   return fields;
