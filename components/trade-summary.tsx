@@ -1,14 +1,19 @@
 "use client";
 
 import { useLanguage } from "@/hooks/use-language";
-import { formatTradeDecimal, tradeCurve } from "@/lib/trades";
+import { formatTradeDecimal, formatTradePnl, tradeCurve, tradePnlColor, tradePnlCurve } from "@/lib/trades";
 import type { TradeCollection } from "@/services/trade-api-service";
 
-export function TradeSummary({ trades, stats }: TradeCollection) {
+export function TradeSummary({ trades, stats, pnlStats }: TradeCollection) {
   const { t, language } = useLanguage();
   const r = (value: string | null, signed = false) => value === null ? "-" : `${formatTradeDecimal(value, language, 4, signed)}R`;
   const percent = (value: string | null) => value === null ? "-" : `${formatTradeDecimal(value, language, 2)}%`;
   const curve = tradeCurve([...trades].reverse());
+  const pnlCurve = tradePnlCurve(trades);
+  const pnlValues = [
+    ["pnlNet", pnlStats.net], ["pnlProfit", pnlStats.profit],
+    ["pnlLoss", pnlStats.loss], ["pnlAverage", pnlStats.average],
+  ] as const;
   const values = [
     ["closed", stats.closed], ["wins", stats.wins], ["losses", stats.losses], ["even", stats.even],
     ["winRate", percent(stats.winRate)], ["lossRate", percent(stats.lossRate)],
@@ -56,6 +61,42 @@ export function TradeSummary({ trades, stats }: TradeCollection) {
           </> : <p className="text-sm text-[color:var(--muted)]">{t("trades.noCurve")}</p>}
         </section>
       </div>
+      <section className="app-surface app-panel space-y-4" aria-labelledby="trade-pnl-heading">
+        <div>
+          <h2 id="trade-pnl-heading" className="font-semibold">{t("trades.pnlStats")}</h2>
+          <p className="text-sm text-[color:var(--muted)]">{t("trades.pnlStatsHint")}</p>
+          <p className="mt-1 text-sm font-medium tabular-nums">
+            {pnlStats.recorded} / {stats.closed} {t("trades.pnlRecorded")}
+          </p>
+          {pnlStats.missing > 0 && <p className="text-sm text-[color:var(--muted)]">
+            {t("trades.pnlIncomplete")} ({pnlStats.missing})
+          </p>}
+        </div>
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {pnlValues.map(([key, value]) => (
+            <div key={key} className="min-w-0 rounded-xl bg-[color:var(--surface-soft)] p-3">
+              <dt className="text-xs text-[color:var(--muted)]">{t(`trades.${key}`)}</dt>
+              <dd className={`mt-1 font-semibold tabular-nums [overflow-wrap:anywhere] ${tradePnlColor(value)}`}>
+                {formatTradePnl(value, language)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      <section className="app-surface app-panel space-y-3" aria-labelledby="trade-pnl-curve-heading">
+        <h2 id="trade-pnl-curve-heading" className="font-semibold">{t("trades.pnlCurve")}</h2>
+        {pnlCurve ? <>
+          <svg role="img" aria-label={t("trades.pnlCurveHint")} viewBox="0 0 600 120"
+            className={`h-28 w-full ${tradePnlColor(pnlStats.net) || "text-[color:var(--accent-strong)]"}`} preserveAspectRatio="none">
+            <line x1="8" x2="592" y1={pnlCurve.zero} y2={pnlCurve.zero} stroke="var(--border-strong)" strokeDasharray="5 5" />
+            <polyline points={pnlCurve.points} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          </svg>
+          <div className="flex justify-between gap-2 text-xs text-[color:var(--muted)]">
+            <span>0 → {pnlStats.recorded} {t("trades.tradeCount")}</span>
+            <span className="text-right [overflow-wrap:anywhere]">{formatTradePnl(pnlCurve.low, language)} / {formatTradePnl(pnlCurve.high, language)}</span>
+          </div>
+        </> : <p className="text-sm text-[color:var(--muted)]">{t("trades.pnlNoCurve")}</p>}
+      </section>
     </div>
   );
 }

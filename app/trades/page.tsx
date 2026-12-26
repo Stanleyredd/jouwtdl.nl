@@ -9,7 +9,7 @@ import { TradeSummary } from "@/components/trade-summary";
 import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/hooks/use-language";
 import { formatLongDate } from "@/lib/date";
-import { formatTradeDecimal, type TradeRecord } from "@/lib/trades";
+import { formatTradeDecimal, formatTradePnl, tradePnlColor, type TradeRecord } from "@/lib/trades";
 import { listTrades, type TradeCollection } from "@/services/trade-api-service";
 
 const initialFilters = { pair: "", direction: "", order: "", rules: "", result: "", from: "", to: "" };
@@ -116,6 +116,7 @@ function TradeWorkspace() {
                   </span>
                   <span className="text-sm sm:text-right [overflow-wrap:anywhere]">
                     <span className="block font-semibold">{trade.r === null ? t("trades.open") : `${formatTradeDecimal(trade.r, language, 4, true)}R`}</span>
+                    <span className={`block font-semibold tabular-nums ${tradePnlColor(trade.realisedPnlUsdt)}`}>{formatTradePnl(trade.realisedPnlUsdt, language)}</span>
                     <span className="text-xs text-[color:var(--muted)]">{t(trade.rulesFollowed ? "trades.followed" : "trades.notFollowed")}</span>
                   </span>
                 </button>

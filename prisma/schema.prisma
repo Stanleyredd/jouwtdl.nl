@@ -266,6 +266,7 @@ model Trade {
   risk          Decimal        @db.Decimal(38, 18)
   expectedLoss  Decimal        @map("expected_loss") @db.Decimal(38, 18)
   realisedLoss  Decimal?       @map("realised_loss") @db.Decimal(38, 18)
+  realisedPnlUsdt Decimal?      @map("realised_pnl_usdt") @db.Decimal(38, 18)
   size          Decimal        @db.Decimal(38, 18)
   h1            Boolean        @default(false)
   meanReversion Boolean        @default(false) @map("mean_reversion")

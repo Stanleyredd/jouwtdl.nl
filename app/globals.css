@@ -39,6 +39,7 @@ html[data-theme="light"] {
   --progress-track: rgba(18, 21, 27, 0.06);
   --accent-contrast: #ffffff;
   --danger-strong: #b42318;
+  --positive-strong: #047857;
   --focus-ring: rgba(92, 108, 127, 0.34);
   --focus-ring-shadow: 0 0 0 4px rgba(92, 108, 127, 0.1);
   --button-primary-shadow: 0 10px 20px rgba(18, 21, 27, 0.12);
@@ -81,6 +82,7 @@ html[data-theme="dark"] {
   --progress-track: rgba(226, 232, 240, 0.1);
   --accent-contrast: #0f1115;
   --danger-strong: #f97066;
+  --positive-strong: #6ee7b7;
   --focus-ring: rgba(169, 183, 200, 0.38);
   --focus-ring-shadow: 0 0 0 4px rgba(169, 183, 200, 0.12);
   --button-primary-shadow: 0 16px 28px rgba(0, 0, 0, 0.28);
@@ -334,4 +336,8 @@ textarea {
 
 .app-toggle-button-compact:hover {
   color: var(--foreground);
+}
+
+.app-text-positive {
+  color: var(--positive-strong);
 }

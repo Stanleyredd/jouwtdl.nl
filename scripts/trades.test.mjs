@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   newTradeInput, parseTrade, tradeCurve, tradeDeviation, tradeMetrics,
-  tradePriceMetrics, tradeRuleKeys, trackRecordStats,
+  tradePriceMetrics, tradeRuleKeys, trackRecordStats, tradePnlStats, tradePnlCurve,
+  formatTradePnl, tradePnlColor,
 } from "../lib/trades.ts";
 
 const draft = {
@@ -71,4 +72,73 @@ test("track record counts only closed trades and uses absolute losses in EV", ()
   assert.equal(tradeCurve(records).high, "3");
   assert.equal(tradeCurve([records[2], records[0]]).low, "-1");
   assert.equal(tradeCurve([records[4]]), null);
+});
+
+
+test("manual USDT P&L accepts signed decimal strings and keeps missing distinct from zero", () => {
+  for (const [input, expected] of [
+    ["+6,50", "6.5"], ["-2.15", "-2.15"], ["0", "0"], ["-0.00", "0"],
+    ["  ", null], ["", null], [null, null], [undefined, null],
+    ["-99999999999999999999.999999999999999999", "-99999999999999999999.999999999999999999"],
+  ]) {
+    const value = parseTrade({ ...draft, realisedPnlUsdt: input });
+    assert.equal(value.realisedPnlUsdt, expected);
+  }
+  for (const input of ["NaN", "Infinity", "-Infinity", "+", "1e2", "1.2.3", "100000000000000000000",
+    "0.0000000000000000001", "1,000.50", 5, {}, false]) {
+    assert.throws(() => parseTrade({ ...draft, realisedPnlUsdt: input }), { field: "realisedPnlUsdt" });
+  }
+  const old = parseTrade({ ...draft, averageExit: "120", realisedLoss: "1.9" });
+  const withPnl = parseTrade({ realisedPnlUsdt: "-2.15" }, old);
+  assert.deepEqual(tradeMetrics(withPnl), tradeMetrics(old));
+  assert.equal(parseTrade({ pair: "ETHUSDT" }, withPnl).realisedPnlUsdt, "-2.15");
+  assert.equal(parseTrade({ realisedPnlUsdt: null }, withPnl).realisedPnlUsdt, null);
+  assert.equal(parseTrade({ realisedPnlUsdt: "" }, withPnl).realisedPnlUsdt, null);
+});
+
+test("USDT stats only include closed trades with manual P&L (zero counts)", () => {
+  const values = [
+    { r: "2", realisedPnlUsdt: "6.5" }, { r: "-1", realisedPnlUsdt: "-2.15" },
+    { r: "0", realisedPnlUsdt: "0" }, { r: "2", realisedPnlUsdt: null },
+    { r: null, realisedPnlUsdt: "99" },
+  ];
+  assert.deepEqual(tradePnlStats(values), {
+    recorded: 3, missing: 1, net: "4.35", profit: "6.5", loss: "-2.15", average: "1.45",
+  });
+  assert.deepEqual(tradePnlStats(values.slice(3)), {
+    recorded: 0, missing: 1, net: null, profit: null, loss: null, average: null,
+  });
+  assert.equal(tradePnlStats([values[2]]).net, "0");
+  assert.equal(tradePnlStats([{ r: "1", realisedPnlUsdt: "0.1" }, { r: "1", realisedPnlUsdt: "0.2" }]).net, "0.3");
+  assert.equal(tradePnlStats([{ r: "1", realisedPnlUsdt: "0.000000000000000001" }]).net, "0.000000000000000001");
+});
+
+test("USDT curve starts at zero and orders by date/time/number, skipping missing and open", () => {
+  const record = (tradeNumber, tradeDate, tradeTime, r, realisedPnlUsdt) =>
+    ({ tradeNumber, tradeDate, tradeTime, r, realisedPnlUsdt });
+  const trades = [
+    record(5, "2026-12-03", "09:00", "2", "6.5"),
+    record(3, "2026-12-02", "09:00", "0", "0"),
+    record(2, "2026-12-02", "09:00", "-1", "-2.15"),
+    record(1, "2026-12-01", "09:00", "2", null),
+    record(4, "2026-12-03", "08:00", null, "99"),
+  ];
+  const curve = tradePnlCurve(trades);
+  assert.equal(curve.low, "-2.15");
+  assert.equal(curve.high, "4.35");
+  assert.equal(curve.points, tradeCurve([{ r: "-2.15" }, { r: "0" }, { r: "6.5" }]).points);
+  assert.equal(curve.points.split(" ").length, 4);
+  assert.equal(tradePnlCurve(trades.slice(3)), null);
+});
+
+test("USDT display preserves precision, distinguishes NULL and zero, supports NL/EN and sign colours", () => {
+  assert.equal(formatTradePnl("6.5", "nl"), "+6,50 USDT");
+  assert.equal(formatTradePnl("-2.15", "en"), "-2.15 USDT");
+  assert.equal(formatTradePnl("0", "nl"), "0,00 USDT");
+  assert.equal(formatTradePnl(null, "nl"), "-");
+  assert.equal(formatTradePnl("0.000000000000000001", "en"), "+0.000000000000000001 USDT");
+  assert.equal(tradePnlColor("1"), "app-text-positive");
+  assert.equal(tradePnlColor("-1"), "app-text-danger");
+  assert.equal(tradePnlColor("0"), "");
+  assert.equal(tradePnlColor(null), "");
 });

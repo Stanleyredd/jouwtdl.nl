@@ -2,7 +2,7 @@ import "server-only";
 
 import { Prisma, type Trade } from "@prisma/client";
 import { getPrismaClient } from "@/lib/prisma";
-import { parseTrade, tradeMetrics, trackRecordStats, type TradeInput } from "@/lib/trades";
+import { parseTrade, tradeMetrics, tradePnlStats, trackRecordStats, type TradeInput } from "@/lib/trades";
 
 function tradeInput(row: Trade): TradeInput {
   const { h1, meanReversion, correctEntry, correctStop, correctTarget } = row;
@@ -12,7 +12,8 @@ function tradeInput(row: Trade): TradeInput {
     pair: row.pair, entryOrderType: row.entryOrderType, rules: { h1, meanReversion, correctEntry, correctStop, correctTarget },
     averageEntry: row.averageEntry.toFixed(), stopLoss: row.stopLoss.toFixed(),
     averageExit: row.averageExit?.toFixed() ?? null, risk: row.risk.toFixed(),
-    expectedLoss: row.expectedLoss.toFixed(), realisedLoss: row.realisedLoss?.toFixed() ?? null, size: row.size.toFixed(),
+    expectedLoss: row.expectedLoss.toFixed(), realisedLoss: row.realisedLoss?.toFixed() ?? null,
+    realisedPnlUsdt: row.realisedPnlUsdt?.toFixed() ?? null, size: row.size.toFixed(),
   };
 }
 
@@ -33,7 +34,7 @@ export async function listTradesForUser(userId: string) {
   const trades = (await getPrismaClient().trade.findMany({
     where: { userId }, orderBy: [{ tradeDate: "desc" }, { tradeTime: "desc" }, { tradeNumber: "desc" }],
   })).map(toRecord);
-  return { trades, stats: trackRecordStats(trades) };
+  return { trades, stats: trackRecordStats(trades), pnlStats: tradePnlStats(trades) };
 }
 
 export async function getTradeForUser(userId: string, id: string) {

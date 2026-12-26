@@ -10,7 +10,7 @@ export type TradeOrderType = typeof tradeOrderTypes[number];
 export type TradeRules = Record<TradeRule, boolean>;
 
 const requiredDecimals = ["averageEntry", "stopLoss", "risk", "expectedLoss", "size"] as const;
-const optionalDecimals = ["averageExit", "realisedLoss"] as const;
+const optionalDecimals = ["averageExit", "realisedLoss", "realisedPnlUsdt"] as const;
 export const tradeDecimalKeys = [...requiredDecimals, ...optionalDecimals] as const;
 
 export type TradeInput = Record<typeof requiredDecimals[number], string> &
@@ -41,7 +41,7 @@ export function newTradeInput(now = new Date()): TradeInput {
   return {
     tradeDate: `${parts.year}-${parts.month}-${parts.day}`, tradeTime: `${parts.hour}:${parts.minute}`,
     pair: "", entryOrderType: "limit", averageEntry: "", stopLoss: "", averageExit: null,
-    risk: "", expectedLoss: "", realisedLoss: null, size: "",
+    risk: "", expectedLoss: "", realisedLoss: null, realisedPnlUsdt: null, size: "",
     rules: { h1: false, meanReversion: false, correctEntry: false, correctStop: false, correctTarget: false },
   };
 }
@@ -53,6 +53,16 @@ export function tradeDecimal(value: unknown, field: string, zeroAllowed = false)
   const decimal = new D(value.trim().replace(",", "."));
   if (!zeroAllowed && decimal.isZero()) throw new TradeValidationError(field);
   return decimal;
+}
+
+// Only manual P&L accepts signed values; all existing risk/price validation stays unchanged.
+export function parseRealisedPnlUsdt(value: unknown): string | null {
+  if (value == null || (typeof value === "string" && value.trim() === "")) return null;
+  if (typeof value !== "string" || !/^[+-]?\d{1,20}(?:[.,]\d{1,18})?$/.test(value.trim())) {
+    throw new TradeValidationError("realisedPnlUsdt");
+  }
+  const decimal = new D(value.trim().replace(",", "."));
+  return decimal.isZero() ? "0" : decimal.toFixed();
 }
 
 function tradeDate(value: unknown): string {
@@ -91,6 +101,7 @@ export function parseTrade(raw: Record<string, unknown>, previous?: TradeInput):
   return {
     ...decimals, tradeDate: date, tradeTime: value.tradeTime, pair, entryOrderType: value.entryOrderType, rules,
     averageExit: optional("averageExit"), realisedLoss: optional("realisedLoss"),
+    realisedPnlUsdt: parseRealisedPnlUsdt(value.realisedPnlUsdt),
   };
 }
 
@@ -146,9 +157,45 @@ export function trackRecordStats(trades: Pick<TradeRecord, "r" | "result" | "rul
   };
 }
 
+type PnlTrade = Pick<TradeRecord, "r" | "realisedPnlUsdt">;
+
+function hasRecordedPnl(trade: PnlTrade): trade is PnlTrade & { realisedPnlUsdt: string } {
+  return trade.r !== null && trade.realisedPnlUsdt !== null;
+}
+
+export function tradePnlStats(trades: PnlTrade[]) {
+  let profit = new D(0), loss = new D(0), recorded = 0, closed = 0;
+  for (const trade of trades) {
+    if (trade.r !== null) closed++;
+    if (!hasRecordedPnl(trade)) continue;
+    recorded++;
+    const amount = new D(trade.realisedPnlUsdt);
+    if (amount.gt(0)) profit = profit.plus(amount);
+    else if (amount.lt(0)) loss = loss.plus(amount);
+  }
+  const net = profit.plus(loss);
+  return {
+    recorded, missing: closed - recorded,
+    net: recorded ? net.toFixed() : null,
+    profit: recorded ? profit.toFixed() : null,
+    loss: recorded ? loss.toFixed() : null,
+    average: recorded ? net.div(recorded).toDecimalPlaces(18).toFixed() : null,
+  };
+}
+
+export function tradePnlCurve(trades: Pick<TradeRecord, "r" | "realisedPnlUsdt" | "tradeDate" | "tradeTime" | "tradeNumber">[]) {
+  const ordered = [...trades].sort((a, b) => a.tradeDate.localeCompare(b.tradeDate) ||
+    a.tradeTime.localeCompare(b.tradeTime) || a.tradeNumber - b.tradeNumber);
+  return cumulativeCurve(ordered.flatMap(trade => hasRecordedPnl(trade) ? [trade.realisedPnlUsdt] : []));
+}
+
 export function tradeCurve(trades: Pick<TradeRecord, "r">[]) {
+  return cumulativeCurve(trades.flatMap(trade => trade.r === null ? [] : [trade.r]));
+}
+
+function cumulativeCurve(amounts: string[]) {
   const totals = [new D(0)];
-  for (const trade of trades) if (trade.r !== null) totals.push(totals[totals.length - 1].plus(trade.r));
+  for (const amount of amounts) totals.push(totals[totals.length - 1].plus(amount));
   if (totals.length < 2) return null;
   let low = new D(0), high = new D(0);
   for (const total of totals) {
@@ -169,4 +216,20 @@ export function formatTradeDecimal(value: string | null, language: string, place
   const rounded = places === undefined ? decimal : decimal.toDecimalPlaces(places);
   const text = (rounded.isZero() ? "0" : rounded.toFixed()).replace(".", language === "nl" ? "," : ".");
   return signed && rounded.gt(0) ? `+${text}` : text;
+}
+
+
+// Keep the stored precision visible (at least two decimals, up to 18).
+export function formatTradePnl(value: string | null, language: string) {
+  if (value === null) return "-";
+  const amount = new D(value);
+  const decimal = amount.isZero() ? new D(0) : amount;
+  const formatted = decimal.toFixed(Math.max(2, decimal.decimalPlaces()));
+  return `${decimal.gt(0) ? "+" : ""}${formatted.replace(".", language === "nl" ? "," : ".")} USDT`;
+}
+
+export function tradePnlColor(value: string | null) {
+  if (value === null) return "";
+  const amount = new D(value);
+  return amount.gt(0) ? "app-text-positive" : amount.lt(0) ? "app-text-danger" : "";
 }

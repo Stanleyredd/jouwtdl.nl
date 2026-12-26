@@ -56,11 +56,11 @@ export function TradeForm({ trade, onSaved, onDeleted, onClose }: {
     finally { setPending(false); }
   }
 
-  function decimalField(key: "averageEntry" | "stopLoss" | "averageExit" | "risk" | "expectedLoss" | "realisedLoss" | "size", optional = false, hint?: string) {
+  function decimalField(key: "averageEntry" | "stopLoss" | "averageExit" | "risk" | "expectedLoss" | "realisedLoss" | "realisedPnlUsdt" | "size", optional = false, hint?: string) {
     return (
       <label className="grid min-w-0 content-start gap-1.5 text-sm font-medium">
         <span>{t(`trades.${key}`)}</span>
-        <input className="app-input min-w-0 text-base tabular-nums sm:text-sm" inputMode="decimal" maxLength={39}
+        <input className="app-input min-w-0 text-base tabular-nums sm:text-sm" inputMode="decimal" maxLength={key === "realisedPnlUsdt" ? 40 : 39}
           value={values[key] ?? ""} required={!optional} onChange={(event) => change(key, event.target.value)} />
         {hint && <span className="text-xs font-normal text-[color:var(--muted)]">{t(hint)}</span>}
       </label>
@@ -107,6 +107,7 @@ export function TradeForm({ trade, onSaved, onDeleted, onClose }: {
             {decimalField("risk", false, "trades.riskHint")}
             {decimalField("expectedLoss", false, "trades.expectedHint")}
             {decimalField("realisedLoss", true)}
+            {decimalField("realisedPnlUsdt", true, "trades.pnlHint")}
           </div>
           <dl aria-live="polite" className="grid grid-cols-3 gap-3 rounded-2xl bg-[color:var(--surface-soft)] p-3 text-sm [overflow-wrap:anywhere]">
             <div><dt>{t("trades.direction")}</dt><dd className="font-semibold">{prices?.direction.toUpperCase() ?? "-"}</dd></div>

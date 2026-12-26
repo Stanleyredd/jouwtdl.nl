@@ -49,4 +49,39 @@ export async function checkTrades({ requestA, requestB, anonymous, userIdB, ok }
     (await requestA(ownPath)).status === 404, "A can delete own trade and cannot reload it");
   ok((await create(requestA)).body?.trade?.tradeNumber === 5, "Deleting a trade does not reuse its number");
   ok((await requestA(path)).body?.stats?.cumulative === "8.0000", "Totals recalculate after deletion");
+
+  const legacy = concurrent[0].body.trade;
+  const legacyPath = path + "/" + legacy.id;
+  ok(legacy.realisedPnlUsdt === null && (await requestA(legacyPath)).body?.trade?.realisedPnlUsdt === null,
+    "Legacy-style creation omitting P&L preserves NULL");
+  const profit = await write(requestA, legacyPath, "PATCH", { realisedPnlUsdt: "+6,50" });
+  ok(profit.body?.trade?.realisedPnlUsdt === "6.5" && profit.body.trade.r === legacy.r &&
+    profit.body.trade.realisedLoss === legacy.realisedLoss, "Manual P&L updates independently of R and realised loss");
+  const negative = await create(requestA, { realisedPnlUsdt: "-2.15" });
+  const zero = await create(requestA, { averageExit: "100", realisedPnlUsdt: "0" });
+  const openPnl = await create(requestA, { averageExit: null, realisedPnlUsdt: "999" });
+  ok(negative.body?.trade?.realisedPnlUsdt === "-2.15" && zero.body?.trade?.realisedPnlUsdt === "0" &&
+    openPnl.body?.trade?.realisedPnlUsdt === "999", "Signed/zero/open P&L round trips");
+  const pnl = (await requestA(path)).body?.pnlStats;
+  ok(pnl?.net === "4.35" && pnl.profit === "6.5" && pnl.loss === "-2.15" &&
+    pnl.average === "1.45" && pnl.recorded === 3 && pnl.missing === 3,
+    "Financial stats exclude open and missing, but include explicit zero");
+  const bPnl = await write(requestB, path + "/" + b.id, "PATCH", { averageExit: "90", realisedPnlUsdt: "0.000000000000000001" });
+  ok(bPnl.body?.trade?.realisedPnlUsdt === "0.000000000000000001" &&
+    (await requestB(path)).body?.pnlStats?.net === "0.000000000000000001", "B's high-precision P&L stays exact");
+  ok((await requestA(path)).body?.pnlStats?.net === "4.35", "B's P&L cannot influence A's financial totals");
+  ok((await write(requestB, legacyPath, "PATCH", { realisedPnlUsdt: "100" })).status === 404 &&
+    (await requestB(legacyPath)).status === 404 &&
+    (await anonymous(legacyPath)).status === 401 &&
+    (await write(anonymous, legacyPath, "PATCH", { realisedPnlUsdt: "100" })).status === 401 &&
+    (await requestA(legacyPath)).body?.trade?.realisedPnlUsdt === "6.5", "Cross-user and anonymous P&L reads/writes denied");
+  ok((await write(requestA, legacyPath, "PATCH", { realisedPnlUsdt: "NaN" })).status === 400 &&
+    (await requestA(legacyPath)).body?.trade?.realisedPnlUsdt === "6.5", "Invalid P&L cannot overwrite stored value");
+  ok((await write(requestA, legacyPath, "PATCH", { pair: "SOLUSDT" })).body?.trade?.realisedPnlUsdt === "6.5",
+    "Unrelated partial updates preserve P&L");
+  ok((await write(requestA, legacyPath, "PATCH", { realisedPnlUsdt: null })).body?.trade?.realisedPnlUsdt === null &&
+    (await requestA(path)).body?.pnlStats?.net === "-2.15", "Clear P&L returns to NULL and updates totals");
+  ok((await requestA(path + "/" + negative.body.trade.id, { method: "DELETE" })).status === 204 &&
+    (await requestA(path)).body?.pnlStats?.net === "0", "Deleting a trade removes its financial result");
+
 }

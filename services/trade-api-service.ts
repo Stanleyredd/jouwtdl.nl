@@ -1,6 +1,6 @@
-import type { TradeInput, TradeRecord, trackRecordStats } from "@/lib/trades";
+import type { TradeInput, TradeRecord, trackRecordStats, tradePnlStats } from "@/lib/trades";
 
-export type TradeCollection = { trades: TradeRecord[]; stats: ReturnType<typeof trackRecordStats> };
+export type TradeCollection = { trades: TradeRecord[]; stats: ReturnType<typeof trackRecordStats>; pnlStats: ReturnType<typeof tradePnlStats> };
 
 export class TradeApiError extends Error {
   constructor(public code: string, public field?: string) { super(code); }
