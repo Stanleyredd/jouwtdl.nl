@@ -73,14 +73,17 @@ export function TradeSummary({ trades, stats, pnlStats }: TradeCollection) {
           </p>}
         </div>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {pnlValues.map(([key, value]) => (
-            <div key={key} className="min-w-0 rounded-xl bg-[color:var(--surface-soft)] p-3">
-              <dt className="text-xs text-[color:var(--muted)]">{t(`trades.${key}`)}</dt>
-              <dd className={`mt-1 font-semibold tabular-nums [overflow-wrap:anywhere] ${tradePnlColor(value)}`}>
-                {formatTradePnl(value, language)}
-              </dd>
-            </div>
-          ))}
+          {pnlValues.map(([key, value]) => {
+            const places = key === "pnlAverage" ? 2 : undefined;
+            return (
+              <div key={key} className="min-w-0 rounded-xl bg-[color:var(--surface-soft)] p-3">
+                <dt className="text-xs text-[color:var(--muted)]">{t(`trades.${key}`)}</dt>
+                <dd className={`mt-1 font-semibold tabular-nums [overflow-wrap:anywhere] ${tradePnlColor(value, places)}`}>
+                  {formatTradePnl(value, language, places)}
+                </dd>
+              </div>
+            );
+          })}
         </dl>
       </section>
       <section className="app-surface app-panel space-y-3" aria-labelledby="trade-pnl-curve-heading">

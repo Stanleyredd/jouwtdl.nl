@@ -219,17 +219,22 @@ export function formatTradeDecimal(value: string | null, language: string, place
 }
 
 
-// Keep the stored precision visible (at least two decimals, up to 18).
-export function formatTradePnl(value: string | null, language: string) {
-  if (value === null) return "-";
+// Keep the stored precision visible by default; summaries may request fixed places.
+function tradePnlDisplayAmount(value: string, places?: number) {
   const amount = new D(value);
+  return places === undefined ? amount : amount.toDecimalPlaces(places);
+}
+
+export function formatTradePnl(value: string | null, language: string, places?: number) {
+  if (value === null) return "-";
+  const amount = tradePnlDisplayAmount(value, places);
   const decimal = amount.isZero() ? new D(0) : amount;
-  const formatted = decimal.toFixed(Math.max(2, decimal.decimalPlaces()));
+  const formatted = decimal.toFixed(places ?? Math.max(2, decimal.decimalPlaces()));
   return `${decimal.gt(0) ? "+" : ""}${formatted.replace(".", language === "nl" ? "," : ".")} USDT`;
 }
 
-export function tradePnlColor(value: string | null) {
+export function tradePnlColor(value: string | null, places?: number) {
   if (value === null) return "";
-  const amount = new D(value);
+  const amount = tradePnlDisplayAmount(value, places);
   return amount.gt(0) ? "app-text-positive" : amount.lt(0) ? "app-text-danger" : "";
 }

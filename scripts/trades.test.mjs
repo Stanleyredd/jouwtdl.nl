@@ -142,3 +142,28 @@ test("USDT display preserves precision, distinguishes NULL and zero, supports NL
   assert.equal(tradePnlColor("0"), "");
   assert.equal(tradePnlColor(null), "");
 });
+
+test("average USDT P&L can display exactly two decimals without losing stored precision", () => {
+  const stats = tradePnlStats([
+    { r: "1", realisedPnlUsdt: "27.47" },
+    ...Array.from({ length: 10 }, () => ({ r: "0", realisedPnlUsdt: "0" })),
+  ]);
+  assert.equal(stats.average, "2.497272727272727273");
+  assert.equal(formatTradePnl(stats.average, "nl", 2), "+2,50 USDT");
+  assert.equal(formatTradePnl(stats.average, "en", 2), "+2.50 USDT");
+  assert.equal(formatTradePnl("-2.497272727272727273", "nl", 2), "-2,50 USDT");
+  assert.equal(formatTradePnl("-2.497272727272727273", "en", 2), "-2.50 USDT");
+  assert.equal(formatTradePnl("2", "nl", 2), "+2,00 USDT");
+  assert.equal(formatTradePnl("0", "nl", 2), "0,00 USDT");
+  assert.equal(formatTradePnl("0.004", "nl", 2), "0,00 USDT");
+  assert.equal(formatTradePnl("-0.004", "en", 2), "0.00 USDT");
+  assert.equal(formatTradePnl(null, "nl", 2), "-");
+  assert.equal(tradePnlColor(stats.average, 2), "app-text-positive");
+  assert.equal(tradePnlColor("-2.497", 2), "app-text-danger");
+  assert.equal(tradePnlColor("0", 2), "");
+  assert.equal(tradePnlColor("-0.004", 2), "");
+  assert.equal(tradePnlColor("0.004", 2), "");
+  assert.equal(tradePnlColor(null, 2), "");
+  assert.equal(formatTradePnl(stats.average, "nl"), "+2,497272727272727273 USDT");
+  assert.equal(formatTradePnl("0.000000000000000001", "en"), "+0.000000000000000001 USDT");
+});
